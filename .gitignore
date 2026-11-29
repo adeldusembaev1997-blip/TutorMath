@@ -3,3 +3,4 @@ dist/
 .env
 *.tsbuildinfo
 client/stage*-lh.json
+.local-run/

@@ -1,4 +1,4 @@
-name: CI/CD Pipeline — TutorMath CRM
+name: CI — TutorMath CRM
 
 on:
   push:
@@ -50,23 +50,23 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: docker compose build
+      - name: Start demo and check that data survives a restart
+        shell: bash
+        run: |
+          set -euo pipefail
+          docker compose -p tutormath-ci up -d
+          api=http://127.0.0.1:8080/api
+          curl --retry 60 --retry-delay 2 --retry-all-errors -fsS "$api/health" >/dev/null
+          curl -fsS -H 'Content-Type: application/json' -d '{"role":"TUTOR"}' "$api/auth/demo" | python -c 'import json,sys; assert json.load(sys.stdin)["token"]'
+          before=$(curl -fsS "$api/tutors" | python -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')
+          docker compose -p tutormath-ci restart server
+          curl --retry 60 --retry-delay 2 --retry-all-errors -fsS "$api/health" >/dev/null
+          after=$(curl -fsS "$api/tutors" | python -c 'import json,sys; print(json.load(sys.stdin)[0]["id"])')
+          test "$before" = "$after"
+      - name: Show container logs on failure
+        if: failure()
+        run: docker compose -p tutormath-ci logs --no-color
+      - name: Stop demo containers
+        if: always()
+        run: docker compose -p tutormath-ci down
 
-  deploy:
-    name: Deploy to Vercel & Render
-    needs: [docker-build]
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - name: Deploy Frontend to Vercel
-        if: ${{ secrets.VERCEL_TOKEN != '' }}
-        uses: amondnet/vercel-action@v25
-        with:
-          vercel-token: ${{ secrets.VERCEL_TOKEN }}
-          vercel-org-id: ${{ secrets.VERCEL_ORG_ID }}
-          vercel-project-id: ${{ secrets.VERCEL_PROJECT_ID }}
-          working-directory: client
-          vercel-args: '--prod'
-      - name: Trigger Render Backend Deploy
-        if: ${{ secrets.RENDER_DEPLOY_HOOK != '' }}
-        run: curl -fsSL -X POST "${{ secrets.RENDER_DEPLOY_HOOK }}"

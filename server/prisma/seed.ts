@@ -4,6 +4,23 @@ import bcrypt from 'bcryptjs';
 const prisma = new PrismaClient();
 
 async function main() {
+  // The demo launcher must never replace a database the user has already used.
+  if (process.argv.includes('--if-empty')) {
+    const counts = await Promise.all([
+      prisma.user.count(),
+      prisma.tutorProfile.count(),
+      prisma.studentProfile.count(),
+      prisma.lesson.count(),
+      prisma.topicMastery.count(),
+      prisma.homework.count(),
+      prisma.payment.count(),
+    ]);
+    if (counts.some((count) => count > 0)) {
+      console.log('Database is not empty; existing data has been kept.');
+      return;
+    }
+  }
+
   await prisma.homework.deleteMany();
   await prisma.topicMastery.deleteMany();
   await prisma.payment.deleteMany();

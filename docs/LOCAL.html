@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TutorMath — инструкция по запуску и защите</title>
+<style>
+body{font:17px/1.65 system-ui,-apple-system,"Segoe UI",sans-serif;color:#1a1917;background:#fbf9f5;margin:0}
+main{max-width:880px;margin:40px auto;padding:48px;background:#fff;border:1px solid #e4dfd4;border-radius:20px}
+h1,h2,h3{line-height:1.25}h1{font-size:2.1rem}h2{border-top:1px solid #e4dfd4;padding-top:28px;margin-top:42px}h3{margin-top:28px}
+li{margin:9px 0}a{color:#2554e8}code{background:#f2f0eb;padding:2px 5px;border-radius:4px;overflow-wrap:anywhere}
+@media(max-width:600px){main{margin:0;padding:24px;border:0;border-radius:0}body{font-size:16px}}
+@media print{body{background:#fff;font-size:11pt}main{border:0;margin:0;padding:0;max-width:none}h2,h3{break-after:avoid}li{break-inside:avoid}}
+</style></head><body><main>
+<h1>Запуск TutorMath без Docker на Windows</h1>
+<p>Этот вариант удобен для первого показа на компьютере, где уже установлены Node.js и PostgreSQL. Если они ещё не установлены, нужно один раз выполнить настройку ниже. В обоих вариантах используется одна папка проекта; Docker для этой инструкции не нужен.</p>
+<h2>Если проект уже работает на этом компьютере</h2>
+<ol>
+<li>Откройте папку проекта и дважды нажмите <strong>START-LOCAL.bat</strong>. Если расширения скрыты, файл называется <strong>START-LOCAL</strong>.</li>
+<li>Скрипт проверит сервер, сайт и демо-вход для обеих ролей и откроет страницу <strong>http://localhost:5173</strong>. Если сервисы уже запущены, он использует их повторно.</li>
+<li>Выберите на главной странице «как ученик» или «как репетитор». Сценарий показа и объяснение формул — в файле <a href="MANUAL.html">MANUAL.html</a>, который после скачивания можно открыть двойным щелчком, или в <a href="MANUAL.html">MANUAL.md</a>.</li>
+</ol>
+<p>Окно с сообщением о готовности можно закрыть: сайт продолжит работать. Закрытие окна запуска не останавливает сервер. Этот скрипт не завершает ранее запущенные процессы и не сбрасывает базу.</p>
+<h2>Если запускаете без Docker на новом компьютере</h2>
+<ol>
+<li>Установите <a href="https://nodejs.org/en/download">Node.js для Windows</a>: версию 22.12 или новее (рекомендуется актуальная LTS). После установки закройте и заново откройте окна проводника и терминала.</li>
+<li>Установите <a href="https://www.postgresql.org/download/windows/">PostgreSQL для Windows</a> вместе с pgAdmin, запомните пароль пользователя <code>postgres</code>. При установке оставьте стандартный порт 5432 и убедитесь, что служба PostgreSQL запущена.</li>
+<li>Откройте pgAdmin, подключитесь к локальному серверу PostgreSQL и создайте новую <strong>пустую</strong> базу с именем <code>tutor_crm</code>: раскройте сервер, нажмите правой кнопкой на <strong>Databases</strong>, выберите <strong>Create → Database</strong>, введите имя и нажмите <strong>Save</strong>. Не используйте чужую или рабочую базу.</li>
+<li>В папке <code>server</code> сделайте копию файла <code>.env.example</code> и назовите её <code>.env</code>. Если расширения файлов скрыты, включите их отображение в проводнике Windows, чтобы не получилось <code>.env.txt</code>.</li>
+<li>Откройте <code>.env</code> в Блокноте. В строке <code>DATABASE_URL</code> замените пароль между <code>postgres:</code> и <code>@localhost</code> на пароль, заданный при установке PostgreSQL. Оставьте имя базы <code>tutor_crm</code> и порт <code>5432</code>. Для локального демо проще использовать пароль без символов <code>@</code>, <code>:</code>, <code>/</code>, <code>#</code>, <code>?</code> и <code>%</code>: в адресе базы их нужно отдельно кодировать. Сохраните файл. Никому его не отправляйте.</li>
+<li>В папке проекта дважды нажмите <strong>START-LOCAL.bat</strong>. При первом запуске скрипт установит библиотеки через интернет, подготовит таблицы в указанной базе и заполнит её примерами, только если она пуста. После успешной проверки откроется <strong>http://localhost:5173</strong>.</li>
+</ol>
+<p>Подготовка таблиц выполняется через Prisma без разрешения на потерю данных; при повторном запуске существующие данные не заменяются. Файл <code>server/.env</code> остаётся на компьютере и не попадает в GitHub или подготовленный архив.</p>
+<h2>Если возникла ошибка</h2>
+<ul>
+<li><strong>Node.js не найден:</strong> установите Node.js, закройте окно запуска и откройте его заново.</li>
+<li><strong>Не найден <code>server/.env</code>:</strong> выполните пункты 4–5 выше. Файл должен называться именно <code>.env</code>.</li>
+<li><strong>Не удалось подключиться к базе:</strong> проверьте, что PostgreSQL запущен, база <code>tutor_crm</code> создана, а в <code>.env</code> указан правильный пароль и порт.</li>
+<li><strong>Порт 4000 или 5173 занят:</strong> другая программа использует этот порт. Обратитесь за помощью; не завершайте неизвестные процессы.</li>
+<li><strong>Сервер или сайт не запустился:</strong> проверьте файлы журналов в папке <code>.local-run</code> рядом с проектом и передайте их тому, кто помогает с запуском.</li>
+<li><strong>Демо-вход недоступен:</strong> скрипт не перезаписывает непустую базу. Убедитесь, что настроена отдельная пустая база для демо; не выполняйте принудительное заполнение базы с нужными данными.</li>
+</ul>
+<p>Для Docker-варианта используется другой адрес — <code>http://localhost:8080</code> и отдельная база в Docker. Инструкция по нему находится в методичке.</p>
+</main></body></html>
