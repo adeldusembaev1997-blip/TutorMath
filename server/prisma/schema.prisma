@@ -1,0 +1,136 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  TUTOR
+  STUDENT
+}
+
+enum LessonStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+}
+
+enum HomeworkStatus {
+  ASSIGNED
+  SUBMITTED
+  GRADED
+}
+
+enum PaymentStatus {
+  PAID
+  PENDING
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  fullName     String
+  role         Role     @default(STUDENT)
+  createdAt    DateTime @default(now())
+
+  tutorProfile   TutorProfile?
+  studentProfile StudentProfile?
+}
+
+model TutorProfile {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bio                String
+  experienceYears    Int      @default(3)
+  subjects           String[]
+  hourlyRate         Int      @default(2000)
+  workStartHour      Int      @default(10)
+  workEndHour        Int      @default(20)
+  maxDailyLessons    Int      @default(6)
+  emaAlpha           Float    @default(0.4)
+  scoringWeightsJson Json     @default("{\"compactness\":0.4,\"peak\":0.25,\"gapPenalty\":0.25,\"overloadPenalty\":0.1}")
+  rating             Float    @default(4.9)
+
+  students StudentProfile[]
+  lessons  Lesson[]
+  payments Payment[]
+}
+
+model StudentProfile {
+  id                 String       @id @default(cuid())
+  userId             String       @unique
+  user               User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tutorId            String
+  tutor              TutorProfile @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  grade              String
+  goal               String
+  retentionThreshold Float        @default(0.7)
+
+  lessons       Lesson[]
+  topicMastery  TopicMastery[]
+  homeworks     Homework[]
+  payments      Payment[]
+}
+
+model Lesson {
+  id          String       @id @default(cuid())
+  tutorId     String
+  tutor       TutorProfile @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  studentId   String
+  student     StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject     String
+  topicTitle  String
+  startTime   DateTime
+  durationMin Int          @default(60)
+  price       Int
+  status      LessonStatus @default(SCHEDULED)
+  score       Int?
+  notes       String?
+  createdAt   DateTime     @default(now())
+
+  homeworks Homework[]
+}
+
+model TopicMastery {
+  id             String         @id @default(cuid())
+  studentId      String
+  student        StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject        String
+  topicName      String
+  stabilityDays  Float          @default(4.0)
+  lastReviewedAt DateTime       @default(now())
+  masteryScore   Int            @default(75)
+
+  @@unique([studentId, topicName])
+}
+
+model Homework {
+  id          String         @id @default(cuid())
+  lessonId    String
+  lesson      Lesson         @relation(fields: [lessonId], references: [id], onDelete: Cascade)
+  studentId   String
+  student     StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  title       String
+  description String
+  status      HomeworkStatus @default(ASSIGNED)
+  grade       Int?
+  dueDate     DateTime
+  createdAt   DateTime       @default(now())
+}
+
+model Payment {
+  id           String        @id @default(cuid())
+  tutorId      String
+  tutor        TutorProfile  @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  studentId    String
+  student      StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  amount       Int
+  lessonsCount Int           @default(1)
+  status       PaymentStatus @default(PAID)
+  paidAt       DateTime      @default(now())
+}

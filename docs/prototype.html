@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>TutorMath — Интерактивный прототип для Figma</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@500;600;700&family=Onest:wght@400;500;600;700&family=Unbounded:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #fbf9f5;
+        --card: #ffffff;
+        --border: #e4dfd4;
+        --ink: #1a1917;
+        --muted: #6e6960;
+        --blue: #2554e8;
+        --yellow: #f5b700;
+        --coral: #f05a3e;
+        --mint: #12946b;
+      }
+      * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Onest", system-ui, sans-serif; }
+      body {
+        background-color: var(--bg);
+        background-image: radial-gradient(#dcd6ca 1px, transparent 1px);
+        background-size: 24px 24px;
+        color: var(--ink);
+        padding: 24px;
+      }
+      h1, h2, h3, .font-display { font-family: "Unbounded", "Onest", sans-serif; }
+      .mono { font-family: "JetBrains Mono", monospace; }
+      .toolbar {
+        max-width: 1200px; margin: 0 auto 24px; background: var(--card); border: 1px solid var(--border);
+        border-radius: 18px; padding: 14px 20px; display: flex; flex-wrap: wrap; gap: 10px;
+        align-items: center; justify-content: space-between;
+      }
+      .toolbar h1 { font-size: 14px; font-weight: 700; }
+      .tabs { display: flex; flex-wrap: wrap; gap: 8px; }
+      .tab-btn {
+        border: 1px solid var(--border); background: #fff; color: var(--muted); border-radius: 999px;
+        padding: 7px 14px; font-size: 12px; font-weight: 600; cursor: pointer;
+      }
+      .tab-btn.active { background: var(--ink); border-color: var(--ink); color: #fff; }
+      .artboards { max-width: 1200px; margin: 0 auto; display: grid; gap: 28px; }
+      .screen {
+        background: var(--bg); border: 1px solid var(--ink); border-radius: 24px; overflow: hidden;
+        box-shadow: 5px 5px 0 var(--ink);
+      }
+      .screen.hidden { display: none; }
+      .screen-label {
+        background: var(--ink); color: #fff; padding: 10px 20px; font-size: 12px; font-weight: 600;
+        display: flex; justify-content: space-between;
+      }
+      .app-header {
+        background: var(--bg); border-bottom: 1px solid var(--border); padding: 14px 24px;
+        display: flex; align-items: center; justify-content: space-between;
+      }
+      .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 14px; }
+      .nav-pills { display: flex; gap: 10px; font-size: 12px; color: var(--muted); font-weight: 500; }
+      .nav-pills span.on { background: var(--ink); color: #fff; padding: 5px 12px; border-radius: 999px; }
+      .content { padding: 24px; display: grid; gap: 20px; }
+      .grid-2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+      .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+      .grid-4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+      .card { background: #fff; border: 1px solid var(--border); border-radius: 18px; padding: 18px; }
+      .card-ink { background: var(--ink); color: #fff; border-radius: 20px; padding: 22px; }
+      .btn {
+        background: var(--blue); color: #fff; border: none; border-radius: 999px;
+        padding: 9px 18px; font-size: 12px; font-weight: 600; cursor: pointer;
+      }
+      .btn-yellow {
+        background: var(--yellow); color: var(--ink); border: 1px solid var(--ink); border-radius: 999px;
+        padding: 9px 18px; font-size: 12px; font-weight: 600;
+      }
+      .pill { display: inline-block; padding: 4px 10px; border-radius: 999px; font-size: 11px; font-weight: 600; }
+      .p-blue { background: #edf2ff; color: var(--blue); }
+      .p-mint { background: #ebf9f4; color: var(--mint); }
+      .p-coral { background: #fff5f2; color: var(--coral); }
+      .p-yellow { background: #fef6d8; color: var(--ink); }
+      .slot-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin-top: 12px; }
+      .slot {
+        border: 1px solid var(--border); border-radius: 12px; padding: 12px; background: #fff;
+        display: flex; justify-content: space-between; font-size: 12px;
+      }
+      .slot.selected { background: var(--blue); color: #fff; border-color: var(--ink); }
+      .slot.busy { background: var(--bg); color: #a8a296; }
+      .chart-box {
+        height: 170px; border-radius: 14px; background: var(--bg);
+        border: 1px solid var(--border); display: flex; align-items: flex-end; gap: 12px; padding: 16px;
+      }
+      .bar { flex: 1; background: #dfdad0; border-radius: 6px 6px 0 0; }
+      .bar.forecast { background: var(--mint); }
+      @media (max-width: 900px) {
+        .grid-4, .grid-3, .grid-2, .slot-grid { grid-template-columns: 1fr; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="toolbar">
+      <h1>TutorMath — Прототип интерфейса (5 экранов)</h1>
+      <div class="tabs">
+        <button class="tab-btn active" onclick="showScreen('all', this)">Все экраны (для Figma)</button>
+        <button class="tab-btn" onclick="showScreen('home', this)">1. Главная /</button>
+        <button class="tab-btn" onclick="showScreen('booking', this)">2. Запись /tutors/:id</button>
+        <button class="tab-btn" onclick="showScreen('cabinet', this)">3. Кабинет ученика</button>
+        <button class="tab-btn" onclick="showScreen('dashboard', this)">4. Прогноз (МНК+EMA)</button>
+        <button class="tab-btn" onclick="showScreen('student', this)">5. Ученик (Эббингауз)</button>
+      </div>
+    </div>
+
+    <div class="artboards">
+      <!-- 1. Home -->
+      <section class="screen" data-screen="home">
+        <div class="screen-label"><span>Экран 1: Главная страница и преимущества</span><span>/</span></div>
+        <div class="app-header">
+          <div class="brand">
+            <svg width="28" height="28" viewBox="0 0 32 32" fill="none">
+              <rect width="32" height="32" rx="8" fill="#1A1917" />
+              <circle cx="11.5" cy="12.5" r="4.5" fill="#F5B700" />
+              <polygon points="15,24 24.5,24 19.75,14.5" fill="#F05A3E" />
+              <circle cx="10.5" cy="22" r="2.5" fill="#2554E8" />
+            </svg>
+            TutorMath
+          </div>
+          <div class="nav-pills"><span>Репетиторы</span><span class="on">Главная</span></div>
+          <button class="btn">Войти</button>
+        </div>
+        <div class="content">
+          <div class="card grid-2" style="border-color:var(--ink);align-items:center;">
+            <div style="display:grid;gap:14px;">
+              <span class="pill p-blue" style="width:fit-content;">Индивидуальная подготовка к ЕГЭ и ОГЭ</span>
+              <h2 style="font-size:24px;line-height:1.2;">Занятия с сильным репетитором — в одном спокойном месте</h2>
+              <p style="font-size:13px;color:var(--muted);">Выбирайте преподавателя, бронируйте удобное время, сдавайте домашние задания и отслеживайте прогресс.</p>
+              <div style="display:flex;gap:10px;">
+                <button class="btn">Найти репетитора →</button>
+                <button class="btn-yellow">Войти в кабинет</button>
+              </div>
+            </div>
+            <div class="card" style="background:var(--bg);display:grid;gap:10px;">
+              <div class="card" style="padding:12px;">
+                <span class="mono" style="font-size:11px;color:var(--blue);font-weight:700;">Сегодня · 16:00</span>
+                <p style="font-size:13px;font-weight:600;margin-top:4px;">Логарифмические неравенства</p>
+                <p style="font-size:11px;color:var(--muted);">Преподаватель: Александр Смирнов</p>
+              </div>
+              <div class="grid-2" style="gap:10px;">
+                <div class="card" style="padding:12px;"><small style="color:var(--muted);">Домашняя работа</small><p style="font-size:12px;font-weight:600;margin-top:4px;">Оценка: 86%</p></div>
+                <div class="card" style="padding:12px;"><small style="color:var(--muted);">Память по теме</small><p style="font-size:12px;font-weight:600;margin-top:4px;">Усвоено 88%</p></div>
+              </div>
+            </div>
+          </div>
+          <div class="grid-4">
+            <div class="card"><strong style="font-size:13px;">Запись за пару кликов</strong><p style="font-size:11px;color:var(--muted);margin-top:4px;">Видно только свободные часы</p></div>
+            <div class="card"><strong style="font-size:13px;">Порядок в ДЗ</strong><p style="font-size:11px;color:var(--muted);margin-top:4px;">Задания и оценки в одном месте</p></div>
+            <div class="card"><strong style="font-size:13px;">Повторение вовремя</strong><p style="font-size:11px;color:var(--muted);margin-top:4px;">Напоминания о забытых темах</p></div>
+            <div class="card"><strong style="font-size:13px;">Спокойный график</strong><p style="font-size:11px;color:var(--muted);margin-top:4px;">Прогноз загрузки и дохода</p></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 2. Booking -->
+      <section class="screen" data-screen="booking">
+        <div class="screen-label"><span>Экран 2: Профиль преподавателя и запись</span><span>/tutors/:id</span></div>
+        <div class="content">
+          <div class="card-ink" style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <h2 style="font-size:20px;">Александр Смирнов <span class="pill p-yellow">★ 4.95</span></h2>
+              <p style="font-size:12px;color:#d8d2c5;margin-top:6px;">Эксперт профильного ЕГЭ по математике и информатике</p>
+            </div>
+            <div style="text-align:right;">
+              <small style="color:#d8d2c5;">Стоимость урока</small>
+              <div class="mono" style="font-size:22px;font-weight:700;color:var(--yellow);">2 200 ₽</div>
+            </div>
+          </div>
+          <div class="card">
+            <h3 style="font-size:15px;">Свободное время для записи</h3>
+            <div class="slot-grid">
+              <div class="slot"><strong class="mono">12:00</strong><span>Свободно</span></div>
+              <div class="slot selected"><strong class="mono">13:00</strong><span>Выбрано</span></div>
+              <div class="slot busy"><strong class="mono">14:00</strong><span>Занято</span></div>
+              <div class="slot"><strong class="mono">15:00</strong><span>Свободно</span></div>
+              <div class="slot busy"><strong class="mono">16:00</strong><span>Занято</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 3. Student Cabinet -->
+      <section class="screen" data-screen="cabinet">
+        <div class="screen-label"><span>Экран 3: Личный кабинет ученика</span><span>/student/cabinet</span></div>
+        <div class="content">
+          <div class="card-ink" style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <small style="color:var(--yellow);">Дмитрий Кузнецов · 11 класс</small>
+              <h2 style="font-size:18px;margin-top:4px;">Следующий урок: Сегодня, 14:00</h2>
+            </div>
+            <button class="btn-yellow">Записаться на урок</button>
+          </div>
+          <div class="grid-2">
+            <div class="card">
+              <h3 style="font-size:15px;margin-bottom:10px;">Домашние задания</h3>
+              <div class="card" style="background:#f4f7ff;border-color:var(--blue);display:flex;justify-content:space-between;align-items:center;padding:12px;">
+                <div><strong style="font-size:13px;">Вариант №14: Логарифмы</strong><p style="font-size:11px;color:var(--muted);">Решить задачи 1–8</p></div>
+                <button class="btn">Сдать ДЗ</button>
+              </div>
+            </div>
+            <div class="card">
+              <h3 style="font-size:15px;margin-bottom:10px;">Что повторить (Эббингауз)</h3>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+                <span class="pill p-coral">Логарифмы · 30%</span>
+                <span class="pill p-mint">Производная · 85%</span>
+              </div>
+              <svg viewBox="0 0 360 110" width="100%" height="110">
+                <line x1="0" y1="35" x2="360" y2="35" stroke="#F05A3E" stroke-dasharray="4 4" />
+                <path d="M 10 12 Q 90 36 180 72 T 350 98" fill="none" stroke="#12946B" stroke-width="2.5" />
+              </svg>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Tutor Dashboard -->
+      <section class="screen" data-screen="dashboard">
+        <div class="screen-label"><span>Экран 4: Прогноз дохода (МНК + EMA + «Что-если»)</span><span>/tutor/dashboard</span></div>
+        <div class="content">
+          <div class="card-ink" style="display:flex;justify-content:space-between;align-items:center;">
+            <div>
+              <small style="color:var(--yellow);">Финансовая аналитика</small>
+              <h2 style="font-size:20px;margin-top:4px;">Прогноз дохода (МНК + EMA)</h2>
+            </div>
+            <div style="display:flex;gap:24px;">
+              <div><small style="color:#d8d2c5;">Выручка</small><div class="mono" style="font-weight:700;">121 000 ₽</div></div>
+              <div><small style="color:#d8d2c5;">Прогноз 4 нед.</small><div class="mono" style="font-weight:700;color:var(--yellow);">62 800 ₽</div></div>
+            </div>
+          </div>
+          <div class="grid-3">
+            <div class="card" style="grid-column:span 2;">
+              <div style="display:flex;justify-content:space-between;margin-bottom:10px;">
+                <strong style="font-size:13px;">Динамика и прогноз по неделям</strong>
+                <span class="pill p-mint mono">R² = 0.94</span>
+              </div>
+              <div class="chart-box">
+                <div class="bar" style="height:40%"></div>
+                <div class="bar" style="height:52%"></div>
+                <div class="bar" style="height:58%"></div>
+                <div class="bar" style="height:70%"></div>
+                <div class="bar" style="height:78%"></div>
+                <div class="bar forecast" style="height:84%"></div>
+                <div class="bar forecast" style="height:90%"></div>
+              </div>
+            </div>
+            <div class="card" style="background:var(--bg);border-color:var(--ink);">
+              <h3 style="font-size:13px;margin-bottom:12px;">Симулятор «Что-если»</h3>
+              <p style="font-size:12px;color:var(--muted);margin-bottom:8px;">Сглаживание α (EMA): <strong class="mono">0.40</strong></p>
+              <p style="font-size:12px;color:var(--muted);margin-bottom:8px;">Изменение ставки: <strong class="mono">+10%</strong></p>
+              <p style="font-size:12px;color:var(--muted);">Доп. уроков в неделю: <strong class="mono">+2 ур.</strong></p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Student Detail -->
+      <section class="screen" data-screen="student">
+        <div class="screen-label"><span>Экран 5: Карточка ученика (Кривая Эббингауза + ДЗ)</span><span>/tutor/students/:id</span></div>
+        <div class="content">
+          <div class="grid-2">
+            <div class="card">
+              <h3 style="font-size:15px;">Кривая R(t) = e^(-t/S)</h3>
+              <p style="font-size:12px;color:var(--muted);margin:6px 0 12px;">Порог повторения R_min = 70%</p>
+              <svg viewBox="0 0 360 130" width="100%" height="130">
+                <line x1="0" y1="42" x2="360" y2="42" stroke="#F05A3E" stroke-dasharray="5 5" />
+                <path d="M 10 15 Q 100 40 190 82 T 350 118" fill="none" stroke="#2554E8" stroke-width="2.5" />
+              </svg>
+            </div>
+            <div class="card" style="display:grid;gap:10px;">
+              <h3 style="font-size:15px;">Темы и интервальное повторение</h3>
+              <div class="card" style="padding:12px;border-color:var(--coral);background:#fff5f2;display:flex;justify-content:space-between;align-items:center;">
+                <div><strong style="font-size:13px;">Логарифмические неравенства</strong><p style="font-size:11px;color:var(--muted);">4.2 дн. назад</p></div>
+                <span class="pill p-coral mono">30%</span>
+              </div>
+              <div class="card" style="padding:12px;display:flex;justify-content:space-between;align-items:center;">
+                <div><strong style="font-size:13px;">Производная и исследование</strong><p style="font-size:11px;color:var(--muted);">1.5 дн. назад</p></div>
+                <span class="pill p-mint mono">85%</span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
+
+    <script>
+      function showScreen(target, btn) {
+        document.querySelectorAll('.tab-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        document.querySelectorAll('.screen').forEach((sec) => {
+          if (target === 'all' || sec.dataset.screen === target) {
+            sec.classList.remove('hidden');
+          } else {
+            sec.classList.add('hidden');
+          }
+        });
+      }
+    </script>
+  </body>
+</html>

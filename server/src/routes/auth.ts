@@ -1,0 +1,156 @@
+import bcrypt from 'bcryptjs';
+import { Router } from 'express';
+import { z } from 'zod';
+import { prisma } from '../lib/prisma.js';
+import { requireAuth, signToken, type AuthedRequest } from '../middleware/auth.js';
+
+export const authRouter = Router();
+
+const registerSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(6),
+  fullName: z.string().min(2),
+  role: z.enum(['TUTOR', 'STUDENT']),
+  subjects: z.array(z.string()).optional(),
+  hourlyRate: z.number().int().positive().optional(),
+  grade: z.string().optional(),
+  goal: z.string().optional(),
+});
+
+const loginSchema = z.object({
+  email: z.string().email(),
+  password: z.string().min(1),
+});
+
+async function buildAuthResponse(userId: string) {
+  const user = await prisma.user.findUnique({
+    where: { id: userId },
+    include: { tutorProfile: true, studentProfile: true },
+  });
+  if (!user) return null;
+
+  const token = signToken({
+    userId: user.id,
+    email: user.email,
+    role: user.role,
+    tutorProfileId: user.tutorProfile?.id,
+    studentProfileId: user.studentProfile?.id,
+  });
+
+  return {
+    token,
+    user: {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      role: user.role,
+      tutorProfileId: user.tutorProfile?.id ?? null,
+      studentProfileId: user.studentProfile?.id ?? null,
+    },
+  };
+}
+
+authRouter.post('/register', async (req, res) => {
+  const parsed = registerSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Некорректные данные регистрации', details: parsed.error.flatten() });
+    return;
+  }
+
+  const { email, password, fullName, role, subjects, hourlyRate, grade, goal } = parsed.data;
+  const existing = await prisma.user.findUnique({ where: { email } });
+  if (existing) {
+    res.status(409).json({ error: 'Пользователь с таким email уже существует' });
+    return;
+  }
+
+  const passwordHash = await bcrypt.hash(password, 10);
+
+  const created = await prisma.user.create({
+    data: {
+      email,
+      passwordHash,
+      fullName,
+      role,
+    },
+  });
+
+  if (role === 'TUTOR') {
+    await prisma.tutorProfile.create({
+      data: {
+        userId: created.id,
+        bio: 'Преподаватель-репетитор. Индивидуальные занятия и подготовка к экзаменам.',
+        subjects: subjects && subjects.length > 0 ? subjects : ['Математика'],
+        hourlyRate: hourlyRate ?? 2000,
+      },
+    });
+  } else {
+    const defaultTutor = await prisma.tutorProfile.findFirst();
+    if (!defaultTutor) {
+      res.status(400).json({ error: 'В системе пока нет доступных репетиторов' });
+      return;
+    }
+    await prisma.studentProfile.create({
+      data: {
+        userId: created.id,
+        tutorId: defaultTutor.id,
+        grade: grade ?? '11 класс',
+        goal: goal ?? 'Повышение успеваемости',
+      },
+    });
+  }
+
+  const response = await buildAuthResponse(created.id);
+  res.status(201).json(response);
+});
+
+authRouter.post('/login', async (req, res) => {
+  const parsed = loginSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Введите корректный email и пароль' });
+    return;
+  }
+
+  const user = await prisma.user.findUnique({ where: { email: parsed.data.email } });
+  if (!user) {
+    res.status(401).json({ error: 'Неверный email или пароль' });
+    return;
+  }
+
+  const valid = await bcrypt.compare(parsed.data.password, user.passwordHash);
+  if (!valid) {
+    res.status(401).json({ error: 'Неверный email или пароль' });
+    return;
+  }
+
+  const response = await buildAuthResponse(user.id);
+  res.json(response);
+});
+
+authRouter.post('/demo', async (req, res) => {
+  const roleSchema = z.object({ role: z.enum(['TUTOR', 'STUDENT']) });
+  const parsed = roleSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Укажите роль TUTOR или STUDENT' });
+    return;
+  }
+
+  const email = parsed.data.role === 'TUTOR' ? 'tutor@tutormath.ru' : 'student@tutormath.ru';
+  const user = await prisma.user.findUnique({ where: { email } });
+  if (!user) {
+    res.status(404).json({ error: 'Демо-аккаунт не найден. Выполните сидирование БД.' });
+    return;
+  }
+
+  const response = await buildAuthResponse(user.id);
+  res.json(response);
+});
+
+authRouter.get('/me', requireAuth, async (req: AuthedRequest, res) => {
+  const response = await buildAuthResponse(req.user!.userId);
+  if (!response) {
+    res.status(404).json({ error: 'Пользователь не найден' });
+    return;
+  }
+  res.json(response.user);
+});

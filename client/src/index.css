@@ -1,0 +1,67 @@
+@import "tailwindcss";
+
+@layer base {
+  body {
+    font-family: "Onest", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background-color: #fbf9f5;
+    background-image: radial-gradient(#dcd6ca 1px, transparent 1px);
+    background-size: 24px 24px;
+    color: #1a1917;
+  }
+
+  h1,
+  .font-display {
+    font-family: "Unbounded", "Onest", sans-serif;
+    letter-spacing: -0.025em;
+  }
+
+  h2,
+  h3 {
+    letter-spacing: -0.015em;
+  }
+}
+
+.font-mono {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 6px;
+  border-radius: 999px;
+  background: #e5e0d5;
+  outline: none;
+  cursor: pointer;
+}
+
+input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #2554e8;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 5px rgba(26, 25, 23, 0.25);
+  transition: transform 140ms ease, background-color 140ms ease;
+}
+
+input[type="range"]::-webkit-slider-thumb:hover {
+  transform: scale(1.12);
+  background: #f05a3e;
+}
+
+input[type="range"]::-moz-range-thumb {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #2554e8;
+  border: 2.5px solid #ffffff;
+  box-shadow: 0 2px 5px rgba(26, 25, 23, 0.25);
+  cursor: pointer;
+}
