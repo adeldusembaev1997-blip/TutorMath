@@ -13,9 +13,19 @@ enum Role {
 }
 
 enum LessonStatus {
+  REQUESTED
   SCHEDULED
   COMPLETED
   CANCELLED
+  REJECTED
+  EXPIRED
+}
+
+enum BillingStatus {
+  NOT_REQUIRED
+  UNPAID
+  PAYMENT_REPORTED
+  PAID
 }
 
 enum HomeworkStatus {
@@ -25,8 +35,10 @@ enum HomeworkStatus {
 }
 
 enum PaymentStatus {
-  PAID
   PENDING
+  REPORTED
+  PAID
+  REJECTED
 }
 
 model User {
@@ -42,19 +54,25 @@ model User {
 }
 
 model TutorProfile {
-  id                 String   @id @default(cuid())
-  userId             String   @unique
-  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
-  bio                String
-  experienceYears    Int      @default(3)
-  subjects           String
-  hourlyRate         Int      @default(2000)
-  workStartHour      Int      @default(10)
-  workEndHour        Int      @default(20)
-  maxDailyLessons    Int      @default(6)
-  emaAlpha           Float    @default(0.4)
-  scoringWeightsJson String   @default("{\"compactness\":0.4,\"peak\":0.25,\"gapPenalty\":0.25,\"overloadPenalty\":0.1}")
-  rating             Float    @default(4.9)
+  id                       String   @id @default(cuid())
+  userId                   String   @unique
+  user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bio                      String
+  experienceYears          Int      @default(3)
+  subjects                 String
+  hourlyRate               Int      @default(2000)
+  workStartHour            Int      @default(10)
+  workEndHour              Int      @default(20)
+  maxDailyLessons          Int      @default(6)
+  emaAlpha                 Float    @default(0.4)
+  scoringWeightsJson       String   @default("{\"compactness\":0.4,\"peak\":0.25,\"gapPenalty\":0.25,\"overloadPenalty\":0.1}")
+  rating                   Float    @default(4.9)
+  weeklyScheduleJson       String   @default("")
+  blockedSlotsJson         String   @default("")
+  allowOffScheduleRequests Boolean  @default(true)
+  requestLeadHours         Int      @default(2)
+  paymentPhone             String   @default("+7 999 123-45-67")
+  paymentBank              String   @default("Т-Банк / СБП")
 
   students StudentProfile[]
   lessons  Lesson[]
@@ -62,36 +80,43 @@ model TutorProfile {
 }
 
 model StudentProfile {
-  id                 String       @id @default(cuid())
-  userId             String       @unique
-  user               User         @relation(fields: [userId], references: [id], onDelete: Cascade)
-  tutorId            String
-  tutor              TutorProfile @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  id                 String        @id @default(cuid())
+  userId             String        @unique
+  user               User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tutorId            String?
+  tutor              TutorProfile? @relation(fields: [tutorId], references: [id], onDelete: SetNull)
   grade              String
   goal               String
-  retentionThreshold Float        @default(0.7)
+  retentionThreshold Float         @default(0.7)
 
-  lessons       Lesson[]
-  topicMastery  TopicMastery[]
-  homeworks     Homework[]
-  payments      Payment[]
+  lessons      Lesson[]
+  topicMastery TopicMastery[]
+  homeworks    Homework[]
+  payments     Payment[]
 }
 
 model Lesson {
-  id          String       @id @default(cuid())
-  tutorId     String
-  tutor       TutorProfile @relation(fields: [tutorId], references: [id], onDelete: Cascade)
-  studentId   String
-  student     StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  subject     String
-  topicTitle  String
-  startTime   DateTime
-  durationMin Int          @default(60)
-  price       Int
-  status      LessonStatus @default(SCHEDULED)
-  score       Int?
-  notes       String?
-  createdAt   DateTime     @default(now())
+  id               String        @id @default(cuid())
+  tutorId          String
+  tutor            TutorProfile  @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  studentId        String
+  student          StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  subject          String
+  topicTitle       String
+  startTime        DateTime
+  durationMin      Int           @default(60)
+  price            Int
+  status           LessonStatus  @default(SCHEDULED)
+  isOffSchedule    Boolean       @default(false)
+  requestExpiresAt DateTime?
+  studentComment   String?
+  tutorResponse    String?
+  billingStatus    BillingStatus @default(NOT_REQUIRED)
+  paymentId        String?
+  payment          Payment?      @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  score            Int?
+  notes            String?
+  createdAt        DateTime      @default(now())
 
   homeworks Homework[]
 }
@@ -110,27 +135,33 @@ model TopicMastery {
 }
 
 model Homework {
-  id          String         @id @default(cuid())
-  lessonId    String
-  lesson      Lesson         @relation(fields: [lessonId], references: [id], onDelete: Cascade)
-  studentId   String
-  student     StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  title       String
-  description String
-  status      HomeworkStatus @default(ASSIGNED)
-  grade       Int?
-  dueDate     DateTime
-  createdAt   DateTime       @default(now())
+  id             String         @id @default(cuid())
+  lessonId       String?
+  lesson         Lesson?        @relation(fields: [lessonId], references: [id], onDelete: SetNull)
+  studentId      String
+  student        StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  title          String
+  description    String
+  submissionNote String?
+  status         HomeworkStatus @default(ASSIGNED)
+  grade          Int?
+  dueDate        DateTime
+  createdAt      DateTime       @default(now())
 }
 
 model Payment {
-  id           String        @id @default(cuid())
-  tutorId      String
-  tutor        TutorProfile  @relation(fields: [tutorId], references: [id], onDelete: Cascade)
-  studentId    String
-  student      StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  amount       Int
-  lessonsCount Int           @default(1)
-  status       PaymentStatus @default(PAID)
-  paidAt       DateTime      @default(now())
+  id            String         @id @default(cuid())
+  tutorId       String
+  tutor         TutorProfile   @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  studentId     String
+  student       StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  amount        Int
+  lessonsCount  Int            @default(1)
+  status        PaymentStatus  @default(PAID)
+  comment       String?
+  phoneSnapshot String?
+  bankSnapshot  String?
+  paidAt        DateTime       @default(now())
+
+  lessons Lesson[]
 }

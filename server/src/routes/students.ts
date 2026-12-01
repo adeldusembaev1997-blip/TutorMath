@@ -1,6 +1,8 @@
+import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
+import { expireOverdueRequests } from '../lib/schedule.js';
 import {
   buildForgettingCurveSeries,
   evaluateStudentTopics,
@@ -12,13 +14,21 @@ export const studentsRouter = Router();
 
 studentsRouter.get('/', requireAuth, async (req: AuthedRequest, res) => {
   const tutorId = req.user?.tutorProfileId;
+  await expireOverdueRequests(tutorId);
+
   const students = await prisma.studentProfile.findMany({
-    where: tutorId ? { tutorId } : undefined,
+    where: tutorId
+      ? {
+          OR: [{ tutorId }, { lessons: { some: { tutorId } } }],
+        }
+      : undefined,
     include: {
       user: { select: { fullName: true, email: true } },
-      lessons: { select: { status: true, score: true } },
+      lessons: {
+        where: tutorId ? { tutorId } : undefined,
+        select: { status: true, score: true, price: true, billingStatus: true },
+      },
       topicMastery: true,
-      payments: { select: { amount: true, status: true } },
     },
   });
 
@@ -30,9 +40,11 @@ studentsRouter.get('/', requireAuth, async (req: AuthedRequest, res) => {
 
     const evaluatedTopics = evaluateStudentTopics(s.topicMastery, s.retentionThreshold);
     const needsReviewCount = evaluatedTopics.filter((t) => t.needsReview).length;
-    const pendingPayments = s.payments
-      .filter((p) => p.status === 'PENDING')
-      .reduce((acc, p) => acc + p.amount, 0);
+
+    const unpaidLessons = completed.filter((l) => l.billingStatus === 'UNPAID');
+    const reportedLessons = completed.filter((l) => l.billingStatus === 'PAYMENT_REPORTED');
+    const unpaidAmount = unpaidLessons.reduce((acc, l) => acc + l.price, 0);
+    const reportedAmount = reportedLessons.reduce((acc, l) => acc + l.price, 0);
 
     return {
       id: s.id,
@@ -44,23 +56,88 @@ studentsRouter.get('/', requireAuth, async (req: AuthedRequest, res) => {
       lessonsCompleted: completed.length,
       avgScore,
       needsReviewCount,
-      pendingPayments,
+      unpaidCount: unpaidLessons.length,
+      unpaidAmount,
+      reportedAmount,
+      pendingPayments: unpaidAmount + reportedAmount,
     };
   });
 
   res.json(payload);
 });
 
-studentsRouter.get('/:id', requireAuth, async (req, res) => {
+studentsRouter.post('/', requireAuth, async (req: AuthedRequest, res) => {
+  const tutorId = req.user?.tutorProfileId;
+  if (req.user?.role !== 'TUTOR' || !tutorId) {
+    res.status(403).json({ error: 'Добавлять учеников может только репетитор' });
+    return;
+  }
+
+  const schema = z.object({
+    fullName: z.string().min(2),
+    email: z.string().email(),
+    grade: z.string().min(1).default('11 класс'),
+    goal: z.string().min(2).default('Подготовка к экзамену'),
+    password: z.string().min(6).default('student1234'),
+  });
+
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Проверьте ФИО, email, класс и цель обучения' });
+    return;
+  }
+
+  const existing = await prisma.user.findUnique({ where: { email: parsed.data.email } });
+  if (existing) {
+    res.status(409).json({ error: 'Пользователь с таким email уже существует' });
+    return;
+  }
+
+  const passwordHash = await bcrypt.hash(parsed.data.password, 10);
+  const createdUser = await prisma.user.create({
+    data: {
+      email: parsed.data.email,
+      passwordHash,
+      fullName: parsed.data.fullName,
+      role: 'STUDENT',
+    },
+  });
+
+  const sp = await prisma.studentProfile.create({
+    data: {
+      userId: createdUser.id,
+      tutorId,
+      grade: parsed.data.grade,
+      goal: parsed.data.goal,
+    },
+  });
+
+  res.status(201).json({
+    id: sp.id,
+    fullName: createdUser.fullName,
+    email: createdUser.email,
+    grade: sp.grade,
+    goal: sp.goal,
+  });
+});
+
+studentsRouter.get('/:id', requireAuth, async (req: AuthedRequest, res) => {
   const thresholdOverride = req.query.threshold ? Number(req.query.threshold) : undefined;
   const requestedTopicId = typeof req.query.topicId === 'string' ? req.query.topicId : undefined;
+  const tutorId = req.user?.role === 'TUTOR' ? req.user.tutorProfileId : undefined;
+
+  await expireOverdueRequests(tutorId);
 
   const student = await prisma.studentProfile.findUnique({
     where: { id: String(req.params.id) },
     include: {
       user: { select: { fullName: true, email: true } },
-      lessons: { orderBy: { startTime: 'desc' }, take: 15 },
-      homeworks: { orderBy: { dueDate: 'desc' }, take: 15 },
+      lessons: {
+        where: tutorId ? { tutorId } : undefined,
+        orderBy: { startTime: 'desc' },
+        take: 25,
+      },
+      homeworks: { orderBy: { dueDate: 'desc' }, take: 20 },
       topicMastery: true,
     },
   });
@@ -123,28 +200,13 @@ studentsRouter.post('/:id/homeworks', requireAuth, async (req: AuthedRequest, re
     return;
   }
 
-  let lessonId = parsed.data.lessonId;
+  let lessonId: string | null = parsed.data.lessonId ?? null;
   if (!lessonId) {
     const latestLesson = await prisma.lesson.findFirst({
       where: { studentId },
       orderBy: { startTime: 'desc' },
     });
-    if (latestLesson) {
-      lessonId = latestLesson.id;
-    } else {
-      const createdLesson = await prisma.lesson.create({
-        data: {
-          tutorId: student.tutorId,
-          studentId,
-          subject: 'Математика',
-          topicTitle: parsed.data.title,
-          startTime: new Date(),
-          price: 2000,
-          status: 'COMPLETED',
-        },
-      });
-      lessonId = createdLesson.id;
-    }
+    lessonId = latestLesson?.id ?? null;
   }
 
   const dueDate = new Date(Date.now() + parsed.data.dueDays * 24 * 60 * 60 * 1000);

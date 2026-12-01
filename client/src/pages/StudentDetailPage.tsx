@@ -18,14 +18,14 @@ import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { useRenderCounter } from '../hooks/useRenderCounter';
 import { api } from '../services/api';
-import { formatShortDate } from '../utils/format';
+import { formatCurrency, formatDateTime, formatShortDate } from '../utils/format';
 
 export function StudentDetailPage() {
   useRenderCounter('StudentDetailPage');
   const { id = '' } = useParams();
   const { user, loading: authLoading } = useAuth();
 
-  const [tab, setTab] = useState<'memory' | 'work'>('memory');
+  const [tab, setTab] = useState<'memory' | 'work' | 'lessons'>('memory');
   const [threshold, setThreshold] = useState<number>(0.7);
   const debouncedThreshold = useDebouncedValue(threshold, 160);
   const [selectedTopicId, setSelectedTopicId] = useState<string | undefined>(undefined);
@@ -123,7 +123,7 @@ export function StudentDetailPage() {
         </div>
       </div>
 
-      <div className="inline-flex rounded-full border border-[#E4DFD4] bg-white p-1">
+      <div className="inline-flex flex-wrap rounded-full border border-[#E4DFD4] bg-white p-1">
         <button
           type="button"
           onClick={() => setTab('memory')}
@@ -141,6 +141,15 @@ export function StudentDetailPage() {
           }`}
         >
           Домашние задания ({data.homeworks.length})
+        </button>
+        <button
+          type="button"
+          onClick={() => setTab('lessons')}
+          className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
+            tab === 'lessons' ? 'bg-[#1A1917] text-white' : 'text-[#5C5850] hover:text-[#1A1917]'
+          }`}
+        >
+          Уроки и оплаты ({data.lessons.length})
         </button>
       </div>
 
@@ -190,7 +199,7 @@ export function StudentDetailPage() {
               Темы (кликните для просмотра)
             </h2>
             {data.topics.length === 0 ? (
-              <EmptyState title="Темы ещё не добавлены" description="Темы появятся после первых занятий." />
+              <EmptyState title="Темы ещё не добавлены" description="Темы появятся после первых проведённых занятий." />
             ) : (
               <div className="space-y-2.5">
                 {data.topics.map((topic) => {
@@ -243,7 +252,7 @@ export function StudentDetailPage() {
             )}
           </div>
         </div>
-      ) : (
+      ) : tab === 'work' ? (
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
           <form
             onSubmit={handleCreateHomework}
@@ -302,6 +311,9 @@ export function StudentDetailPage() {
                     <div>
                       <p className="text-sm font-semibold text-[#1A1917]">{hw.title}</p>
                       <p className="text-xs text-[#5C5850]">{hw.description}</p>
+                      {hw.submissionNote && (
+                        <p className="mt-0.5 text-xs text-[#2554E8]">Ответ ученика: {hw.submissionNote}</p>
+                      )}
                       <p className="mt-0.5 font-mono text-[11px] text-[#8D877B]">
                         Срок: {formatShortDate(hw.dueDate)}
                       </p>
@@ -352,6 +364,42 @@ export function StudentDetailPage() {
               </div>
             )}
           </div>
+        </div>
+      ) : (
+        <div className="rounded-2xl border border-[#E4DFD4] bg-white p-6 shadow-[0_2px_10px_rgba(26,25,23,0.04)]">
+          <h2 className="mb-3 font-display text-base font-semibold text-[#1A1917]">История уроков и оплат</h2>
+          {data.lessons.length === 0 ? (
+            <EmptyState title="Уроков пока нет" description="Назначьте занятие на вкладке Расписание." />
+          ) : (
+            <div className="space-y-2">
+              {data.lessons.map((l) => (
+                <div
+                  key={l.id}
+                  className="flex flex-col justify-between gap-2 rounded-xl border border-[#E4DFD4] bg-[#FBF9F5] px-4 py-3 text-xs sm:flex-row sm:items-center"
+                >
+                  <div>
+                    <span className="font-mono font-bold text-[#2554E8]">{formatDateTime(l.startTime)}</span>
+                    <span className="ml-2 font-semibold text-[#1A1917]">{l.topicTitle}</span>
+                    <span className="ml-2 text-[#6E6960]">
+                      ({l.subject} · {l.durationMin} мин)
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2.5">
+                    <span className="font-mono font-bold tabular-nums">{formatCurrency(l.price)}</span>
+                    <span className="rounded-full border border-[#E4DFD4] bg-white px-2.5 py-0.5 text-[11px] font-semibold">
+                      {l.status === 'COMPLETED'
+                        ? l.billingStatus === 'PAID'
+                          ? 'Проведён · Оплачен'
+                          : l.billingStatus === 'PAYMENT_REPORTED'
+                            ? 'Проведён · На сверке'
+                            : 'Проведён · В корзине'
+                        : l.status}
+                    </span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

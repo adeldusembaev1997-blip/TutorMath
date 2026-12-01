@@ -7,6 +7,25 @@ export interface AuthUser {
   studentProfileId: string | null;
 }
 
+export type WeekdayKey = '0' | '1' | '2' | '3' | '4' | '5' | '6';
+
+export interface WeeklyDayConfig {
+  enabled: boolean;
+  start: number;
+  end: number;
+}
+
+export type WeeklySchedule = Record<WeekdayKey, WeeklyDayConfig>;
+
+export interface BlockedSlot {
+  id: string;
+  date: string;
+  allDay: boolean;
+  startHour: number;
+  endHour: number;
+  reason?: string;
+}
+
 export interface TutorSummary {
   id: string;
   fullName: string;
@@ -17,6 +36,22 @@ export interface TutorSummary {
   rating: number;
   workStartHour: number;
   workEndHour: number;
+  allowOffScheduleRequests?: boolean;
+  paymentBank?: string;
+}
+
+export interface TutorSettings {
+  id: string;
+  bio: string;
+  subjects: string[];
+  hourlyRate: number;
+  maxDailyLessons: number;
+  allowOffScheduleRequests: boolean;
+  requestLeadHours: number;
+  paymentPhone: string;
+  paymentBank: string;
+  weeklySchedule: WeeklySchedule;
+  blockedSlots: BlockedSlot[];
 }
 
 export interface ScoredSlot {
@@ -52,14 +87,54 @@ export interface ForecastPoint {
 export interface DashboardAnalytics {
   kpis: {
     totalRevenue: number;
+    confirmedPaidTotal: number;
+    unpaidCartTotal: number;
+    reportedPaymentsTotal: number;
+    pendingPaymentsTotal: number;
     activeStudents: number;
     completedLessons: number;
     upcomingLessons: number;
+    pendingRequestsCount: number;
     hourlyRate: number;
     alertsCount: number;
     pendingHomeworksCount: number;
-    pendingPaymentsTotal: number;
   };
+  pendingRequests: {
+    id: string;
+    studentId: string;
+    studentName: string;
+    subject: string;
+    topicTitle: string;
+    startTime: string;
+    durationMin: number;
+    price: number;
+    isOffSchedule: boolean;
+    requestExpiresAt: string | null;
+    studentComment: string | null;
+  }[];
+  reportedPayments: {
+    id: string;
+    studentId: string;
+    studentName: string;
+    amount: number;
+    lessonsCount: number;
+    comment: string | null;
+    paidAt: string;
+    lessons: {
+      id: string;
+      topicTitle: string;
+      startTime: string;
+      durationMin: number;
+      price: number;
+    }[];
+  }[];
+  unpaidByStudent: {
+    studentId: string;
+    studentName: string;
+    totalAmount: number;
+    lessonsCount: number;
+    lessons: { id: string; topicTitle: string; startTime: string; price: number }[];
+  }[];
   upcomingLessons: {
     id: string;
     studentId: string;
@@ -67,6 +142,7 @@ export interface DashboardAnalytics {
     subject: string;
     topicTitle: string;
     startTime: string;
+    durationMin: number;
     price: number;
   }[];
   pendingHomeworks: {
@@ -75,6 +151,7 @@ export interface DashboardAnalytics {
     studentName: string;
     title: string;
     description: string;
+    submissionNote?: string | null;
     dueDate: string;
     subject: string;
     topicTitle: string;
@@ -103,6 +180,9 @@ export interface StudentSummary {
   lessonsCompleted: number;
   avgScore: number;
   needsReviewCount: number;
+  unpaidCount: number;
+  unpaidAmount: number;
+  reportedAmount: number;
   pendingPayments: number;
 }
 
@@ -127,6 +207,9 @@ export interface ForgettingCurvePoint {
   thresholdPct: number;
 }
 
+export type LessonStatus = 'REQUESTED' | 'SCHEDULED' | 'COMPLETED' | 'CANCELLED' | 'REJECTED' | 'EXPIRED';
+export type BillingStatus = 'NOT_REQUIRED' | 'UNPAID' | 'PAYMENT_REPORTED' | 'PAID';
+
 export interface StudentDetail {
   id: string;
   fullName: string;
@@ -139,7 +222,9 @@ export interface StudentDetail {
     subject: string;
     topicTitle: string;
     startTime: string;
-    status: string;
+    durationMin: number;
+    status: LessonStatus;
+    billingStatus: BillingStatus;
     score: number | null;
     notes?: string | null;
     price: number;
@@ -148,6 +233,7 @@ export interface StudentDetail {
     id: string;
     title: string;
     description: string;
+    submissionNote?: string | null;
     status: string;
     grade: number | null;
     dueDate: string;
@@ -159,17 +245,41 @@ export interface StudentDetail {
 
 export interface LessonItem {
   id: string;
+  tutorId: string;
   subject: string;
   topicTitle: string;
   startTime: string;
   durationMin: number;
   price: number;
-  status: 'SCHEDULED' | 'COMPLETED' | 'CANCELLED';
+  status: LessonStatus;
+  isOffSchedule: boolean;
+  requestExpiresAt: string | null;
+  studentComment: string | null;
+  tutorResponse: string | null;
+  billingStatus: BillingStatus;
+  paymentId: string | null;
   score: number | null;
   notes: string | null;
   studentId: string;
   studentName: string;
   tutorName: string;
+}
+
+export interface PaymentCartGroup {
+  tutorId: string;
+  tutorName: string;
+  paymentPhone: string;
+  paymentBank: string;
+  unpaidLessons: {
+    id: string;
+    subject: string;
+    topicTitle: string;
+    startTime: string;
+    durationMin: number;
+    price: number;
+  }[];
+  reportedLessonsCount: number;
+  reportedAmount: number;
 }
 
 export interface StudentCabinetData {
@@ -178,25 +288,69 @@ export interface StudentCabinetData {
     fullName: string;
     grade: string;
     goal: string;
-    tutorId: string;
-    tutorName: string;
+    tutorId: string | null;
+    tutorName: string | null;
     retentionThreshold: number;
   };
-  upcomingLessons: StudentDetail['lessons'];
-  completedLessons: StudentDetail['lessons'];
+  requests: {
+    id: string;
+    tutorId: string;
+    tutorName: string;
+    subject: string;
+    topicTitle: string;
+    startTime: string;
+    durationMin: number;
+    price: number;
+    status: LessonStatus;
+    isOffSchedule: boolean;
+    requestExpiresAt: string | null;
+    studentComment: string | null;
+    tutorResponse: string | null;
+  }[];
+  upcomingLessons: {
+    id: string;
+    tutorId: string;
+    tutorName: string;
+    subject: string;
+    topicTitle: string;
+    startTime: string;
+    durationMin: number;
+    price: number;
+    status: LessonStatus;
+    isOffSchedule: boolean;
+  }[];
+  completedLessons: {
+    id: string;
+    tutorId: string;
+    tutorName: string;
+    subject: string;
+    topicTitle: string;
+    startTime: string;
+    durationMin: number;
+    price: number;
+    status: LessonStatus;
+    score: number | null;
+    billingStatus: BillingStatus;
+  }[];
   homeworks: StudentDetail['homeworks'];
   topics: TopicEvaluation[];
   focusTopicId: string | null;
   forgettingCurve: ForgettingCurvePoint[];
+  paymentCart: PaymentCartGroup[];
   paymentSummary: {
     totalPaid: number;
+    totalReported: number;
+    totalUnpaid: number;
     totalPending: number;
     recentPayments: {
       id: string;
+      tutorName: string;
       amount: number;
       lessonsCount: number;
-      status: 'PAID' | 'PENDING';
+      status: 'PENDING' | 'REPORTED' | 'PAID' | 'REJECTED';
+      comment: string | null;
       paidAt: string;
+      lessons: { id: string; topicTitle: string; startTime: string; price: number }[];
     }[];
   };
 }
@@ -248,6 +402,7 @@ export const api = {
       role: 'TUTOR' | 'STUDENT';
       subjects?: string[];
       hourlyRate?: number;
+      tutorId?: string;
       grade?: string;
       goal?: string;
     }) =>
@@ -275,32 +430,65 @@ export const api = {
       request<
         TutorSummary & {
           maxDailyLessons: number;
+          allowOffScheduleRequests: boolean;
+          requestLeadHours: number;
+          paymentBank: string;
+          weeklySchedule: WeeklySchedule;
           scoringWeights: ScoringWeights;
           studentsCount: number;
           lessonsCount: number;
         }
       >(`/tutors/${id}`),
+    meSettings: () => request<TutorSettings>('/tutors/me/settings'),
+    updateSettings: (payload: Partial<Omit<TutorSettings, 'id'>>) =>
+      request<TutorSettings>('/tutors/me/settings', {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }),
     slots: (id: string, date: string, weights?: Partial<ScoringWeights>) => {
       const qs = new URLSearchParams({ date });
       if (weights?.compactness !== undefined) qs.set('wCompactness', String(weights.compactness));
       if (weights?.peak !== undefined) qs.set('wPeak', String(weights.peak));
       if (weights?.gapPenalty !== undefined) qs.set('wGap', String(weights.gapPenalty));
       if (weights?.overloadPenalty !== undefined) qs.set('wOverload', String(weights.overloadPenalty));
-      return request<{ date: string; bookedHours: number[]; weightsUsed: ScoringWeights; slots: ScoredSlot[] }>(
-        `/tutors/${id}/slots?${qs.toString()}`,
-      );
+      return request<{
+        date: string;
+        isWorkingDay: boolean;
+        windowStart: number;
+        windowEnd: number;
+        allowOffScheduleRequests: boolean;
+        requestLeadHours: number;
+        bookedHours: number[];
+        scheduledHours: number[];
+        requestedHours: number[];
+        weightsUsed: ScoringWeights;
+        slots: ScoredSlot[];
+        offScheduleHours: number[];
+      }>(`/tutors/${id}/slots?${qs.toString()}`);
     },
     book: (
       id: string,
-      payload: { date: string; hour: number; subject: string; topicTitle?: string; studentName?: string; studentProfileId?: string },
+      payload: {
+        date: string;
+        hour: number;
+        durationMin?: number;
+        subject: string;
+        topicTitle?: string;
+        studentComment?: string;
+      },
     ) =>
-      request(`/tutors/${id}/book`, {
+      request<LessonItem>(`/tutors/${id}/book`, {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
   },
   students: {
     list: () => request<StudentSummary[]>('/students'),
+    create: (payload: { fullName: string; email: string; grade: string; goal: string }) =>
+      request<{ id: string; fullName: string; email: string; grade: string; goal: string }>('/students', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
     get: (id: string, threshold?: number, topicId?: string) => {
       const qs = new URLSearchParams();
       if (threshold) qs.set('threshold', String(threshold));
@@ -335,15 +523,46 @@ export const api = {
       topicTitle: string;
       startTime: string;
       durationMin?: number;
+      price?: number;
     }) =>
       request('/lessons', {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
-    update: (id: string, payload: { status?: string; score?: number; notes?: string }) =>
+    update: (
+      id: string,
+      payload: {
+        status?: LessonStatus;
+        score?: number;
+        notes?: string;
+        tutorResponse?: string;
+        price?: number;
+      },
+    ) =>
       request(`/lessons/${id}`, {
         method: 'PATCH',
         body: JSON.stringify(payload),
+      }),
+  },
+  finances: {
+    payCart: (payload: { tutorId: string; lessonIds: string[]; comment?: string }) =>
+      request('/finances/cart/pay', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    manualPay: (payload: { studentId: string; lessonIds: string[]; comment?: string }) =>
+      request('/finances/manual-pay', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    confirmPayment: (id: string) =>
+      request(`/finances/${id}/confirm`, {
+        method: 'PATCH',
+      }),
+    rejectPayment: (id: string, comment?: string) =>
+      request(`/finances/${id}/reject`, {
+        method: 'PATCH',
+        body: JSON.stringify({ comment }),
       }),
   },
   analytics: {
@@ -359,7 +578,11 @@ export const api = {
       const suffix = topicId ? `?topicId=${encodeURIComponent(topicId)}` : '';
       return request<StudentCabinetData>(`/analytics/student-cabinet${suffix}`);
     },
-    submitHomework: (id: string) => request(`/analytics/homeworks/${id}/submit`, { method: 'PATCH' }),
+    submitHomework: (id: string, submissionNote?: string) =>
+      request(`/analytics/homeworks/${id}/submit`, {
+        method: 'PATCH',
+        body: JSON.stringify({ submissionNote }),
+      }),
     gradeHomework: (id: string, grade: number) =>
       request(`/analytics/homeworks/${id}/grade`, {
         method: 'PATCH',

@@ -1,21 +1,25 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
+import { expireOverdueRequests, hasIntervalOverlap } from '../lib/schedule.js';
 import { updateStabilityAfterReview } from '../math/forgettingCurve.js';
 import { requireAuth, type AuthedRequest } from '../middleware/auth.js';
 
 export const lessonsRouter = Router();
 
 lessonsRouter.get('/', requireAuth, async (req: AuthedRequest, res) => {
-  const where =
-    req.user?.role === 'TUTOR' && req.user.tutorProfileId
-      ? { tutorId: req.user.tutorProfileId }
-      : req.user?.studentProfileId
-        ? { studentId: req.user.studentProfileId }
-        : undefined;
+  const tutorId = req.user?.role === 'TUTOR' ? req.user.tutorProfileId : undefined;
+  const studentId = req.user?.role === 'STUDENT' ? req.user.studentProfileId : undefined;
+
+  await expireOverdueRequests(tutorId);
+
+  const statusFilter = typeof req.query.status === 'string' ? req.query.status : undefined;
 
   const lessons = await prisma.lesson.findMany({
-    where,
+    where: {
+      ...(tutorId ? { tutorId } : studentId ? { studentId } : {}),
+      ...(statusFilter ? { status: statusFilter as never } : {}),
+    },
     include: {
       student: { include: { user: { select: { fullName: true } } } },
       tutor: { include: { user: { select: { fullName: true } } } },
@@ -26,12 +30,19 @@ lessonsRouter.get('/', requireAuth, async (req: AuthedRequest, res) => {
   res.json(
     lessons.map((l) => ({
       id: l.id,
+      tutorId: l.tutorId,
       subject: l.subject,
       topicTitle: l.topicTitle,
       startTime: l.startTime,
       durationMin: l.durationMin,
       price: l.price,
       status: l.status,
+      isOffSchedule: l.isOffSchedule,
+      requestExpiresAt: l.requestExpiresAt,
+      studentComment: l.studentComment,
+      tutorResponse: l.tutorResponse,
+      billingStatus: l.billingStatus,
+      paymentId: l.paymentId,
       score: l.score,
       notes: l.notes,
       studentId: l.studentId,
@@ -47,8 +58,8 @@ lessonsRouter.post('/', requireAuth, async (req: AuthedRequest, res) => {
     subject: z.string().min(2),
     topicTitle: z.string().min(2),
     startTime: z.string().datetime(),
-    durationMin: z.number().int().min(30).max(180).default(60),
-    price: z.number().int().positive().optional(),
+    durationMin: z.number().int().min(30).max(240).default(60),
+    price: z.number().int().min(0).max(100000).optional(),
   });
 
   const parsed = schema.safeParse(req.body);
@@ -63,16 +74,29 @@ lessonsRouter.post('/', requireAuth, async (req: AuthedRequest, res) => {
     return;
   }
 
+  await expireOverdueRequests(tutorId);
+
   const tutor = await prisma.tutorProfile.findUnique({ where: { id: tutorId } });
   const start = new Date(parsed.data.startTime);
 
-  const conflict = await prisma.lesson.findFirst({
-    where: { tutorId, startTime: start, status: { not: 'CANCELLED' } },
+  const nearbyLessons = await prisma.lesson.findMany({
+    where: {
+      tutorId,
+      status: { in: ['SCHEDULED', 'REQUESTED'] },
+      startTime: {
+        gte: new Date(start.getTime() - 4 * 3600 * 1000),
+        lte: new Date(start.getTime() + 4 * 3600 * 1000),
+      },
+    },
+    select: { startTime: true, durationMin: true },
   });
-  if (conflict) {
-    res.status(409).json({ error: 'Конфликт расписания: на это время уже назначен урок' });
+
+  if (hasIntervalOverlap(nearbyLessons, start, parsed.data.durationMin)) {
+    res.status(409).json({ error: 'Конфликт расписания: выбранное время пересекается с другим уроком или заявкой' });
     return;
   }
+
+  const computedDefaultPrice = Math.round(((tutor?.hourlyRate ?? 2000) * parsed.data.durationMin) / 60);
 
   const lesson = await prisma.lesson.create({
     data: {
@@ -82,18 +106,22 @@ lessonsRouter.post('/', requireAuth, async (req: AuthedRequest, res) => {
       topicTitle: parsed.data.topicTitle,
       startTime: start,
       durationMin: parsed.data.durationMin,
-      price: parsed.data.price ?? tutor?.hourlyRate ?? 2000,
+      price: parsed.data.price ?? computedDefaultPrice,
+      status: 'SCHEDULED',
+      billingStatus: 'NOT_REQUIRED',
     },
   });
 
   res.status(201).json(lesson);
 });
 
-lessonsRouter.patch('/:id', requireAuth, async (req, res) => {
+lessonsRouter.patch('/:id', requireAuth, async (req: AuthedRequest, res) => {
   const schema = z.object({
-    status: z.enum(['SCHEDULED', 'COMPLETED', 'CANCELLED']).optional(),
+    status: z.enum(['SCHEDULED', 'COMPLETED', 'CANCELLED', 'REJECTED']).optional(),
     score: z.number().int().min(0).max(100).optional(),
     notes: z.string().optional(),
+    tutorResponse: z.string().max(400).optional(),
+    price: z.number().int().min(0).max(100000).optional(),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
@@ -101,19 +129,76 @@ lessonsRouter.patch('/:id', requireAuth, async (req, res) => {
     return;
   }
 
+  const existing = await prisma.lesson.findUnique({ where: { id: String(req.params.id) } });
+  if (!existing) {
+    res.status(404).json({ error: 'Урок не найден' });
+    return;
+  }
+
+  const isOwningTutor = req.user?.role === 'TUTOR' && req.user.tutorProfileId === existing.tutorId;
+  const isOwningStudent = req.user?.role === 'STUDENT' && req.user.studentProfileId === existing.studentId;
+
+  if (!isOwningTutor && !isOwningStudent) {
+    res.status(403).json({ error: 'Нет прав на изменение этого занятия' });
+    return;
+  }
+
+  if (isOwningStudent) {
+    if (parsed.data.status !== 'CANCELLED') {
+      res.status(403).json({ error: 'Ученик может только отозвать заявку или отменить занятие' });
+      return;
+    }
+    if (existing.status === 'SCHEDULED' && existing.startTime.getTime() - Date.now() < 2 * 3600 * 1000) {
+      res.status(400).json({ error: 'Отмена менее чем за 2 часа до урока возможна только через репетитора' });
+      return;
+    }
+  }
+
+  // Check request expiration before approving
+  if (
+    parsed.data.status === 'SCHEDULED' &&
+    existing.status === 'REQUESTED' &&
+    existing.requestExpiresAt &&
+    existing.requestExpiresAt.getTime() < Date.now()
+  ) {
+    await prisma.lesson.update({
+      where: { id: existing.id },
+      data: { status: 'EXPIRED', tutorResponse: 'Срок подтверждения заявки истёк' },
+    });
+    res.status(409).json({ error: 'Срок рассмотрения этой заявки уже истёк' });
+    return;
+  }
+
+  const nextPrice = parsed.data.price !== undefined ? parsed.data.price : existing.price;
+  let nextBillingStatus = existing.billingStatus;
+  if (parsed.data.status === 'COMPLETED' && existing.status !== 'COMPLETED') {
+    nextBillingStatus = nextPrice > 0 ? 'UNPAID' : 'PAID';
+  } else if (parsed.data.status === 'CANCELLED' || parsed.data.status === 'REJECTED') {
+    nextBillingStatus = 'NOT_REQUIRED';
+  }
+
   const updated = await prisma.lesson.update({
-    where: { id: String(req.params.id) },
-    data: parsed.data,
+    where: { id: existing.id },
+    data: {
+      ...(parsed.data.status ? { status: parsed.data.status } : {}),
+      ...(parsed.data.score !== undefined ? { score: parsed.data.score } : {}),
+      ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes } : {}),
+      ...(parsed.data.tutorResponse !== undefined ? { tutorResponse: parsed.data.tutorResponse } : {}),
+      ...(parsed.data.price !== undefined ? { price: parsed.data.price } : {}),
+      billingStatus: nextBillingStatus,
+    },
   });
 
+  // Upsert Ebbinghaus TopicMastery on lesson completion with score so new topics appear automatically
   if (parsed.data.status === 'COMPLETED' && parsed.data.score !== undefined) {
     const topics = await prisma.topicMastery.findMany({
       where: { studentId: updated.studentId },
     });
+    const normalizedTitle = updated.topicTitle.trim();
     const matched = topics.find(
       (t) =>
-        updated.topicTitle.toLowerCase().includes(t.topicName.split(':')[0].toLowerCase()) ||
-        t.topicName.toLowerCase().includes(updated.topicTitle.toLowerCase()),
+        normalizedTitle.toLowerCase().includes(t.topicName.split(':')[0].toLowerCase()) ||
+        t.topicName.toLowerCase().includes(normalizedTitle.toLowerCase()),
     );
     if (matched) {
       const nextStability = updateStabilityAfterReview(matched.stabilityDays, parsed.data.score);
@@ -123,6 +208,17 @@ lessonsRouter.patch('/:id', requireAuth, async (req, res) => {
           stabilityDays: nextStability,
           lastReviewedAt: new Date(),
           masteryScore: Math.round((matched.masteryScore + parsed.data.score) / 2),
+        },
+      });
+    } else {
+      await prisma.topicMastery.create({
+        data: {
+          studentId: updated.studentId,
+          subject: updated.subject,
+          topicName: normalizedTitle,
+          stabilityDays: parsed.data.score >= 85 ? 5.0 : parsed.data.score >= 65 ? 3.5 : 2.5,
+          lastReviewedAt: new Date(),
+          masteryScore: parsed.data.score,
         },
       });
     }

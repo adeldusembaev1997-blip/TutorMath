@@ -43,16 +43,20 @@ export function scoreDaySlots(params: {
   workEndHour: number;
   maxDailyLessons: number;
   weights?: Partial<ScoringWeights>;
+  allowedHours?: number[];
 }): ScoredSlot[] {
-  const { bookedHours, workStartHour, workEndHour, maxDailyLessons } = params;
+  const { bookedHours, workStartHour, workEndHour, maxDailyLessons, allowedHours } = params;
   const w: ScoringWeights = { ...DEFAULT_SCORING_WEIGHTS, ...params.weights };
   const bookedSet = new Set(bookedHours);
   const currentLoad = bookedHours.length;
   const overloadRatio = maxDailyLessons > 0 ? Math.min(1, currentLoad / maxDailyLessons) : 1;
 
+  const candidateHours =
+    allowedHours ?? Array.from({ length: Math.max(0, workEndHour - workStartHour) }, (_, i) => workStartHour + i);
+
   const slots: ScoredSlot[] = [];
 
-  for (let hour = workStartHour; hour < workEndHour; hour++) {
+  for (const hour of candidateHours) {
     const timeLabel = `${String(hour).padStart(2, '0')}:00`;
     if (bookedSet.has(hour)) {
       slots.push({

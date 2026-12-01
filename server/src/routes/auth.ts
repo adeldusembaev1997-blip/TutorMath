@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
+import { DEFAULT_WEEKLY_SCHEDULE } from '../lib/schedule.js';
 import { serializeSubjects } from '../lib/subjects.js';
 import { requireAuth, signToken, type AuthedRequest } from '../middleware/auth.js';
 
@@ -14,6 +15,8 @@ const registerSchema = z.object({
   role: z.enum(['TUTOR', 'STUDENT']),
   subjects: z.array(z.string()).optional(),
   hourlyRate: z.number().int().positive().optional(),
+  paymentPhone: z.string().optional(),
+  tutorId: z.string().optional(),
   grade: z.string().optional(),
   goal: z.string().optional(),
 });
@@ -58,7 +61,7 @@ authRouter.post('/register', async (req, res) => {
     return;
   }
 
-  const { email, password, fullName, role, subjects, hourlyRate, grade, goal } = parsed.data;
+  const { email, password, fullName, role, subjects, hourlyRate, paymentPhone, tutorId, grade, goal } = parsed.data;
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     res.status(409).json({ error: 'Пользователь с таким email уже существует' });
@@ -83,18 +86,21 @@ authRouter.post('/register', async (req, res) => {
         bio: 'Преподаватель-репетитор. Индивидуальные занятия и подготовка к экзаменам.',
         subjects: serializeSubjects(subjects),
         hourlyRate: hourlyRate ?? 2000,
+        paymentPhone: paymentPhone?.trim() || '+7 999 000-00-00',
+        weeklyScheduleJson: JSON.stringify(DEFAULT_WEEKLY_SCHEDULE),
+        blockedSlotsJson: JSON.stringify([]),
       },
     });
   } else {
-    const defaultTutor = await prisma.tutorProfile.findFirst();
-    if (!defaultTutor) {
-      res.status(400).json({ error: 'В системе пока нет доступных репетиторов' });
-      return;
+    let resolvedTutorId: string | null = null;
+    if (tutorId) {
+      const target = await prisma.tutorProfile.findUnique({ where: { id: tutorId } });
+      if (target) resolvedTutorId = target.id;
     }
     await prisma.studentProfile.create({
       data: {
         userId: created.id,
-        tutorId: defaultTutor.id,
+        tutorId: resolvedTutorId,
         grade: grade ?? '11 класс',
         goal: goal ?? 'Повышение успеваемости',
       },
