@@ -11,7 +11,8 @@ function Get-DockerCommand {
     if ($command) { return $command.Source }
     $candidates = @(
         (Join-Path $env:ProgramFiles 'Docker\Docker\resources\bin\docker.exe'),
-        (Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop\resources\bin\docker.exe')
+        (Join-Path $env:LOCALAPPDATA 'Programs\DockerDesktop\resources\bin\docker.exe'),
+        'D:\LocalPrograms\Docker\resources\bin\docker.exe'
     )
     foreach ($candidate in $candidates) {
         if (Test-Path -LiteralPath $candidate) { return $candidate }
