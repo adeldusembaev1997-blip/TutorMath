@@ -31,11 +31,12 @@ tutor-crm/
 │   │   └── utils/           # format.ts
 │   ├── Dockerfile & nginx.conf
 │   └── vercel.json
-├── server/                  # Node.js + Express 5 + TypeScript + Prisma 6 + PostgreSQL 17
+├── server/                  # Node.js + Express 5 + TypeScript + Prisma 6 + SQLite
 │   ├── prisma/
 │   │   ├── schema.prisma    # User, TutorProfile, StudentProfile, Lesson, TopicMastery, Homework, Payment
 │   │   └── seed.ts          # 2 репетитора, 3 ученика, 10 недель истории уроков, темы Эббингауза, ДЗ
 │   └── src/
+│       ├── lib/             # prisma.ts, subjects.ts
 │       ├── math/            # revenueForecast.ts, slotScoring.ts, forgettingCurve.ts, math.test.ts
 │       ├── middleware/      # auth.ts (JWT + role guard)
 │       ├── routes/          # auth.ts, tutors.ts, students.ts, lessons.ts, finances.ts, analytics.ts
@@ -46,14 +47,14 @@ tutor-crm/
 │   ├── prototype.html       # 5 экранов для импорта в Figma
 │   └── SESSION_HANDOFF.md   # Этот файл
 ├── .github/workflows/ci.yml # Lint, typecheck, Vitest, Vite build, Docker build, Vercel/Render deploy
-├── docker-compose.yml       # PostgreSQL 17 + server + client
-└── render.yaml              # Конфиг Render для бэкенда и БД
+├── docker-compose.yml       # server (SQLite volume) + client
+└── render.yaml              # Конфиг Render для бэкенда с SQLite
 ```
 
 ---
 
 ## 3. Текущий статус (что готово и что осталось для сдачи)
-- **Локальная БД и серверы:** PostgreSQL 17 с БД `tutor_crm` и сидами; `server` (`4000`) и `client` (`5173`) работают.
+- **Локальная БД и серверы:** SQLite (`server/prisma/dev.db`) с сидами; `server` (`4000`) и `client` (`5173`) + Docker Compose (`8080`).
 - **Демо-аккаунты:**
   - Репетитор: `tutor@tutormath.ru` / `demo1234`
   - Ученик: `student@tutormath.ru` / `demo1234`

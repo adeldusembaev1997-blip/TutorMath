@@ -3,13 +3,7 @@ $RootDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $ServerDir = Join-Path $RootDir 'server'
 $ClientDir = Join-Path $RootDir 'client'
 
-Write-Host '=== Starting TutorMath CRM ===' -ForegroundColor Cyan
-
-$pgService = Get-Service -Name '*postgres*' -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($pgService -and $pgService.Status -ne 'Running') {
-    Write-Host "Starting PostgreSQL service ($($pgService.Name))..." -ForegroundColor Yellow
-    Start-Service -Name $pgService.Name
-}
+Write-Host '=== Starting TutorMath CRM (SQLite) ===' -ForegroundColor Cyan
 
 Start-Process -FilePath 'powershell.exe' -ArgumentList @(
     '-NoExit',

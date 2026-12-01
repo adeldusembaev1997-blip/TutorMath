@@ -1,7 +1,16 @@
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
+import { parseSubjects } from '../lib/subjects.js';
 import { DEFAULT_SCORING_WEIGHTS, scoreDaySlots, type ScoringWeights } from '../math/slotScoring.js';
+
+function parseScoringWeights(raw: string): Partial<ScoringWeights> {
+  try {
+    return JSON.parse(raw) as Partial<ScoringWeights>;
+  } catch {
+    return DEFAULT_SCORING_WEIGHTS;
+  }
+}
 
 export const tutorsRouter = Router();
 
@@ -16,8 +25,9 @@ tutorsRouter.get('/', async (req, res) => {
   });
 
   const filtered = tutors
+    .map((t) => ({ ...t, parsedSubjects: parseSubjects(t.subjects) }))
     .filter((t) => {
-      if (subject && !t.subjects.some((s) => s.toLowerCase().includes(subject.toLowerCase()))) {
+      if (subject && !t.parsedSubjects.some((s) => s.toLowerCase().includes(subject.toLowerCase()))) {
         return false;
       }
       if (maxRate && !Number.isNaN(maxRate) && t.hourlyRate > maxRate) {
@@ -25,7 +35,7 @@ tutorsRouter.get('/', async (req, res) => {
       }
       if (search) {
         const matchName = t.user.fullName.toLowerCase().includes(search);
-        const matchSub = t.subjects.some((s) => s.toLowerCase().includes(search));
+        const matchSub = t.parsedSubjects.some((s) => s.toLowerCase().includes(search));
         if (!matchName && !matchSub) return false;
       }
       return true;
@@ -35,7 +45,7 @@ tutorsRouter.get('/', async (req, res) => {
       fullName: t.user.fullName,
       bio: t.bio,
       experienceYears: t.experienceYears,
-      subjects: t.subjects,
+      subjects: t.parsedSubjects,
       hourlyRate: t.hourlyRate,
       rating: t.rating,
       workStartHour: t.workStartHour,
@@ -64,13 +74,13 @@ tutorsRouter.get('/:id', async (req, res) => {
     fullName: tutor.user.fullName,
     bio: tutor.bio,
     experienceYears: tutor.experienceYears,
-    subjects: tutor.subjects,
+    subjects: parseSubjects(tutor.subjects),
     hourlyRate: tutor.hourlyRate,
     rating: tutor.rating,
     workStartHour: tutor.workStartHour,
     workEndHour: tutor.workEndHour,
     maxDailyLessons: tutor.maxDailyLessons,
-    scoringWeights: tutor.scoringWeightsJson,
+    scoringWeights: parseScoringWeights(tutor.scoringWeightsJson),
     studentsCount: tutor._count.students,
     lessonsCount: tutor._count.lessons,
   });
@@ -100,7 +110,7 @@ tutorsRouter.get('/:id/slots', async (req, res) => {
   });
 
   const bookedHours = lessons.map((l) => l.startTime.getUTCHours());
-  const storedWeights = (tutor.scoringWeightsJson ?? DEFAULT_SCORING_WEIGHTS) as Partial<ScoringWeights>;
+  const storedWeights = parseScoringWeights(tutor.scoringWeightsJson);
 
   const queryWeights: Partial<ScoringWeights> = {
     compactness: req.query.wCompactness !== undefined ? Number(req.query.wCompactness) : storedWeights.compactness,

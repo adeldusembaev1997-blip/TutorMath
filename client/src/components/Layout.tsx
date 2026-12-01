@@ -25,7 +25,6 @@ const tutorLinks = [
   { to: '/tutor/dashboard', label: 'Прогноз', icon: LayoutGrid },
   { to: '/tutor/schedule', label: 'Расписание', icon: Calendar },
   { to: '/tutor/students', label: 'Ученики', icon: Users },
-  { to: '/tutors', label: 'Каталог', icon: Compass },
 ];
 
 const studentLinks = [

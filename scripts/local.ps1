@@ -52,7 +52,7 @@ try {
         if (-not $apiReady) {
             if (Test-Port 4000) { throw 'Порт 4000 занят другой программой. Закройте её или обратитесь за помощью.' }
             if (-not (Test-Path -LiteralPath (Join-Path $serverDir '.env'))) {
-                throw 'Не найден server/.env. Сначала настройте PostgreSQL и файл server/.env по инструкции docs/LOCAL.md.'
+                $envExample = Join-Path $serverDir '.env.example'; if (Test-Path -LiteralPath $envExample) { Copy-Item -LiteralPath $envExample -Destination (Join-Path $serverDir '.env') } else { throw 'Не найден server/.env' }
             }
             Install-Dependencies $serverDir
             Push-Location -LiteralPath $serverDir
@@ -61,7 +61,7 @@ try {
                 & npm.cmd run prisma:generate
                 if ($LASTEXITCODE -ne 0) { throw 'Не удалось подготовить Prisma.' }
                 & npm.cmd run prisma:push
-                if ($LASTEXITCODE -ne 0) { throw 'Не удалось подключиться к базе или подготовить её. Проверьте PostgreSQL и server/.env; инструкция docs/LOCAL.md.' }
+                if ($LASTEXITCODE -ne 0) { throw 'Не удалось подключиться к базе или подготовить её. Проверьте права записи и server/.env; инструкция docs/LOCAL.md.' }
                 & npm.cmd run prisma:seed -- --if-empty
                 if ($LASTEXITCODE -ne 0) { throw 'Не удалось подготовить демо-данные. Проверьте сообщения выше.' }
             } finally { Pop-Location }

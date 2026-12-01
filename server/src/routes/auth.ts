@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
+import { serializeSubjects } from '../lib/subjects.js';
 import { requireAuth, signToken, type AuthedRequest } from '../middleware/auth.js';
 
 export const authRouter = Router();
@@ -80,7 +81,7 @@ authRouter.post('/register', async (req, res) => {
       data: {
         userId: created.id,
         bio: 'Преподаватель-репетитор. Индивидуальные занятия и подготовка к экзаменам.',
-        subjects: subjects && subjects.length > 0 ? subjects : ['Математика'],
+        subjects: serializeSubjects(subjects),
         hourlyRate: hourlyRate ?? 2000,
       },
     });

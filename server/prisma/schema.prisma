@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "sqlite"
   url      = env("DATABASE_URL")
 }
 
@@ -47,13 +47,13 @@ model TutorProfile {
   user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   bio                String
   experienceYears    Int      @default(3)
-  subjects           String[]
+  subjects           String
   hourlyRate         Int      @default(2000)
   workStartHour      Int      @default(10)
   workEndHour        Int      @default(20)
   maxDailyLessons    Int      @default(6)
   emaAlpha           Float    @default(0.4)
-  scoringWeightsJson Json     @default("{\"compactness\":0.4,\"peak\":0.25,\"gapPenalty\":0.25,\"overloadPenalty\":0.1}")
+  scoringWeightsJson String   @default("{\"compactness\":0.4,\"peak\":0.25,\"gapPenalty\":0.25,\"overloadPenalty\":0.1}")
   rating             Float    @default(4.9)
 
   students StudentProfile[]

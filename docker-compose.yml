@@ -1,31 +1,15 @@
 services:
-  postgres:
-    image: postgres:17-alpine
-    restart: unless-stopped
-    environment:
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
-      POSTGRES_DB: tutor_crm
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d tutor_crm"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-
   server:
     build:
       context: ./server
       dockerfile: Dockerfile
     restart: unless-stopped
-    depends_on:
-      postgres:
-        condition: service_healthy
     environment:
       PORT: 4000
-      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:-postgres}@postgres:5432/tutor_crm?schema=public
+      DATABASE_URL: file:/app/data/tutor_crm.db
       JWT_SECRET: ${JWT_SECRET:-tutormath-docker-secret}
+    volumes:
+      - dbdata:/app/data
 
   client:
     build:
@@ -38,4 +22,4 @@ services:
       - "127.0.0.1:8080:80"
 
 volumes:
-  pgdata:
+  dbdata:

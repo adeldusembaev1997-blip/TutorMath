@@ -4,3 +4,7 @@ dist/
 *.tsbuildinfo
 client/stage*-lh.json
 .local-run/
+*.db
+*.db-journal
+*.db-wal
+*.db-shm
