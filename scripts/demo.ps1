@@ -32,6 +32,7 @@ function Test-DockerReady([string]$docker) {
 try {
     Write-Host '=== TutorMath ===' -ForegroundColor Cyan
     $docker = Get-DockerCommand
+    if ($docker) { $dockerBin = Split-Path -Parent $docker; if ($env:PATH -notlike "*$dockerBin*") { $env:PATH = "$dockerBin;$env:PATH" } }
     if (-not $docker) {
         throw "Docker Desktop не найден. Установите его, запустите и повторите попытку.`nhttps://docs.docker.com/desktop/setup/install/windows-install/"
     }
