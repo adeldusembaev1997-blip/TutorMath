@@ -2,40 +2,26 @@ import {
   CalendarPlus,
   Check,
   Clock,
-  Plus,
   Settings2,
-  Trash2,
   X,
 } from 'lucide-react';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { AuthPromptCard } from '../components/AuthPromptCard';
 import { EmptyState, ErrorState, LoadingState } from '../components/StateFeedback';
+import { TutorScheduleSettingsPanel } from '../components/TutorScheduleSettingsPanel';
 import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../hooks/useAuth';
-import { useRenderCounter } from '../hooks/useRenderCounter';
-import { api, type BlockedSlot, type WeekdayKey, type WeeklySchedule } from '../services/api';
-import { formatCurrency, formatDateTime } from '../utils/format';
-
-const WEEKDAYS: { key: WeekdayKey; label: string }[] = [
-  { key: '1', label: 'Пн' },
-  { key: '2', label: 'Вт' },
-  { key: '3', label: 'Ср' },
-  { key: '4', label: 'Чт' },
-  { key: '5', label: 'Пт' },
-  { key: '6', label: 'Сб' },
-  { key: '0', label: 'Вс' },
-];
-
-const BILLING_LABELS: Record<string, { label: string; cls: string }> = {
-  PAID: { label: 'Оплачен', cls: 'bg-[#EBF9F4] text-[#12946B]' },
-  PAYMENT_REPORTED: { label: 'На проверке', cls: 'bg-[#FEF3C7] text-[#B45309]' },
-  UNPAID: { label: 'В корзине', cls: 'bg-[#FFF5F2] text-[#D94326]' },
-  NOT_REQUIRED: { label: '—', cls: 'text-[#8D877B]' },
-};
+import { api } from '../services/api';
+import {
+  BILLING_STATUS_META,
+  formatCurrency,
+  formatDateTime,
+  getFutureDateMsk,
+  LESSON_STATUS_META,
+} from '../utils/format';
 
 export function TutorSchedulePage() {
-  useRenderCounter('TutorSchedulePage');
   const { user, loading: authLoading } = useAuth();
   const [filter, setFilter] = useState<'ALL' | 'REQUESTED' | 'SCHEDULED' | 'COMPLETED'>('SCHEDULED');
   const [showCreateForm, setShowCreateForm] = useState(false);
@@ -45,13 +31,10 @@ export function TutorSchedulePage() {
   const [studentId, setStudentId] = useState('');
   const [subject, setSubject] = useState('Математика (ЕГЭ)');
   const [topicTitle, setTopicTitle] = useState('');
-  const [dateStr, setDateStr] = useState(() =>
-    new Date(Date.now() + 2 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-  );
+  const [dateStr, setDateStr] = useState(() => getFutureDateMsk(2));
   const [hourVal, setHourVal] = useState(16);
   const [durationMin, setDurationMin] = useState(60);
-  const [priceInput, setPriceInput] = useState<string>('');
-  const [priceTouched, setPriceTouched] = useState(false);
+  const [customPrice, setCustomPrice] = useState<string | null>(null);
 
   // Feedback & inline completion / request response
   const [formMsg, setFormMsg] = useState<string | null>(null);
@@ -60,25 +43,6 @@ export function TutorSchedulePage() {
   const [scoreVal, setScoreVal] = useState(88);
   const [rejectingId, setRejectingId] = useState<string | null>(null);
   const [rejectReason, setRejectReason] = useState('');
-
-  // Settings editor state
-  const [weeklySchedule, setWeeklySchedule] = useState<WeeklySchedule | null>(null);
-  const [blockedSlots, setBlockedSlots] = useState<BlockedSlot[]>([]);
-  const [hourlyRate, setHourlyRate] = useState(2200);
-  const [paymentPhone, setPaymentPhone] = useState('');
-  const [paymentBank, setPaymentBank] = useState('');
-  const [allowOffSchedule, setAllowOffSchedule] = useState(true);
-  const [requestLeadHours, setRequestLeadHours] = useState(2);
-  const [savingSettings, setSavingSettings] = useState(false);
-
-  // New blocked slot input
-  const [blockDate, setBlockDate] = useState(() =>
-    new Date(Date.now() + 3 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10),
-  );
-  const [blockAllDay, setBlockAllDay] = useState(false);
-  const [blockStart, setBlockStart] = useState(14);
-  const [blockEnd, setBlockEnd] = useState(16);
-  const [blockReason, setBlockReason] = useState('');
 
   const lessonsQuery = useAsync(async () => (user ? api.lessons.list() : []), [user?.id]);
   const studentsQuery = useAsync(
@@ -97,23 +61,12 @@ export function TutorSchedulePage() {
     [user?.tutorProfileId, dateStr, showCreateForm],
   );
 
-  useEffect(() => {
-    if (settingsQuery.data) {
-      setWeeklySchedule(settingsQuery.data.weeklySchedule);
-      setBlockedSlots(settingsQuery.data.blockedSlots);
-      setHourlyRate(settingsQuery.data.hourlyRate);
-      setPaymentPhone(settingsQuery.data.paymentPhone);
-      setPaymentBank(settingsQuery.data.paymentBank);
-      setAllowOffSchedule(settingsQuery.data.allowOffScheduleRequests);
-      setRequestLeadHours(settingsQuery.data.requestLeadHours);
-      if (!priceTouched) {
-        setPriceInput(String(Math.round((settingsQuery.data.hourlyRate * durationMin) / 60)));
-      }
-    }
-  }, [settingsQuery.data, durationMin, priceTouched]);
-
   if (authLoading) return <LoadingState />;
   if (!user) return <AuthPromptCard preferredRole="TUTOR" title="Расписание доступно после входа" />;
+
+  const hourlyRate = settingsQuery.data?.hourlyRate ?? 2000;
+  const autoPrice = Math.round((hourlyRate * durationMin) / 60);
+  const displayedPrice = customPrice ?? String(autoPrice);
 
   const handleStatusChange = async (id: string, status: 'SCHEDULED' | 'COMPLETED' | 'CANCELLED' | 'REJECTED') => {
     setFormMsg(null);
@@ -152,7 +105,7 @@ export function TutorSchedulePage() {
       setFormErr('Сначала добавьте хотя бы одного ученика');
       return;
     }
-    const parsedPrice = priceInput.trim() === '' ? undefined : Math.max(0, Number(priceInput));
+    const parsedPrice = displayedPrice.trim() === '' ? undefined : Math.max(0, Number(displayedPrice));
     const startIso = new Date(`${dateStr}T${String(hourVal).padStart(2, '0')}:00:00+03:00`).toISOString();
 
     try {
@@ -162,10 +115,10 @@ export function TutorSchedulePage() {
         topicTitle,
         startTime: startIso,
         durationMin,
-        price: Number.isNaN(parsedPrice) ? undefined : parsedPrice,
+        price: parsedPrice !== undefined && !Number.isNaN(parsedPrice) ? parsedPrice : undefined,
       });
       setTopicTitle('');
-      setPriceTouched(false);
+      setCustomPrice(null);
       setShowCreateForm(false);
       setFormMsg('Занятие добавлено в расписание');
       lessonsQuery.refetch();
@@ -173,46 +126,6 @@ export function TutorSchedulePage() {
     } catch (err) {
       setFormErr(err instanceof Error ? err.message : 'Ошибка создания урока');
     }
-  };
-
-  const handleSaveSettings = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!weeklySchedule) return;
-    setSavingSettings(true);
-    setFormMsg(null);
-    setFormErr(null);
-    try {
-      await api.tutors.updateSettings({
-        hourlyRate,
-        paymentPhone,
-        paymentBank,
-        allowOffScheduleRequests: allowOffSchedule,
-        requestLeadHours,
-        weeklySchedule,
-        blockedSlots,
-      });
-      setFormMsg('График, окна и реквизиты СБП сохранены');
-      setShowSettings(false);
-      settingsQuery.refetch();
-      daySlotsQuery.refetch();
-    } catch (err) {
-      setFormErr(err instanceof Error ? err.message : 'Ошибка сохранения настроек');
-    } finally {
-      setSavingSettings(false);
-    }
-  };
-
-  const handleAddBlock = () => {
-    const newBlock: BlockedSlot = {
-      id: `blk_${Date.now()}`,
-      date: blockDate,
-      allDay: blockAllDay,
-      startHour: blockStart,
-      endHour: Math.max(blockStart + 1, blockEnd),
-      reason: blockReason.trim() || undefined,
-    };
-    setBlockedSlots((prev) => [...prev, newBlock]);
-    setBlockReason('');
   };
 
   const allLessons = lessonsQuery.data ?? [];
@@ -273,6 +186,7 @@ export function TutorSchedulePage() {
                 type="button"
                 onClick={() => {
                   setShowCreateForm((v) => !v);
+                  setCustomPrice(null);
                   setShowSettings(false);
                 }}
                 className="inline-flex items-center gap-1.5 rounded-full bg-[#2554E8] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1D44C4]"
@@ -296,247 +210,21 @@ export function TutorSchedulePage() {
         </p>
       )}
 
-      {/* Настройки рабочего графика, блокировок и телефона СБП */}
-      {user.role === 'TUTOR' && showSettings && weeklySchedule && (
-        <form
-          onSubmit={handleSaveSettings}
-          className="space-y-5 rounded-2xl border border-[#1A1917] bg-white p-6 shadow-[4px_4px_0px_#1A1917]"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EFECE4] pb-3">
-            <div>
-              <h2 className="font-display text-base font-semibold text-[#1A1917]">
-                Настройка рабочего графика и приёма оплат
-              </h2>
-              <p className="text-xs text-[#6E6960]">
-                Эти окна увидят ученики при записи; телефон отобразится в их корзине к оплате
-              </p>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            {/* Недельная сетка */}
-            <div className="space-y-2 lg:col-span-6">
-              <p className="text-xs font-semibold uppercase tracking-wider text-[#6E6960]">
-                Рабочая неделя
-              </p>
-              <div className="space-y-2">
-                {WEEKDAYS.map((wd) => {
-                  const day = weeklySchedule[wd.key];
-                  return (
-                    <div
-                      key={wd.key}
-                      className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4DFD4] bg-[#FBF9F5] px-3 py-2 text-xs"
-                    >
-                      <label className="flex cursor-pointer items-center gap-2 font-semibold text-[#1A1917]">
-                        <input
-                          type="checkbox"
-                          checked={day.enabled}
-                          onChange={(e) =>
-                            setWeeklySchedule({
-                              ...weeklySchedule,
-                              [wd.key]: { ...day, enabled: e.target.checked },
-                            })
-                          }
-                          className="h-4 w-4 accent-[#2554E8]"
-                        />
-                        <span className="w-6">{wd.label}</span>
-                      </label>
-                      {day.enabled ? (
-                        <div className="flex items-center gap-2">
-                          <span className="text-[#6E6960]">с</span>
-                          <input
-                            type="number"
-                            min={7}
-                            max={21}
-                            value={day.start}
-                            onChange={(e) =>
-                              setWeeklySchedule({
-                                ...weeklySchedule,
-                                [wd.key]: { ...day, start: Number(e.target.value) },
-                              })
-                            }
-                            className="w-14 rounded-lg border border-[#D8D2C5] bg-white px-2 py-1 text-center font-mono"
-                          />
-                          <span className="text-[#6E6960]">до</span>
-                          <input
-                            type="number"
-                            min={8}
-                            max={23}
-                            value={day.end}
-                            onChange={(e) =>
-                              setWeeklySchedule({
-                                ...weeklySchedule,
-                                [wd.key]: { ...day, end: Number(e.target.value) },
-                              })
-                            }
-                            className="w-14 rounded-lg border border-[#D8D2C5] bg-white px-2 py-1 text-center font-mono"
-                          />
-                        </div>
-                      ) : (
-                        <span className="text-[#8D877B]">Выходной (возможны внеплановые заявки)</span>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Реквизиты и исключения */}
-            <div className="space-y-4 lg:col-span-6">
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-[#5C5850]">Базовая ставка (₽ / 60 мин)</label>
-                  <input
-                    type="number"
-                    min={0}
-                    step={100}
-                    value={hourlyRate}
-                    onChange={(e) => setHourlyRate(Number(e.target.value))}
-                    className="w-full rounded-xl border border-[#D8D2C5] px-3 py-2 font-mono text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-[#5C5850]">
-                    Дедлайн ответа (за ч до урока)
-                  </label>
-                  <input
-                    type="number"
-                    min={1}
-                    max={24}
-                    value={requestLeadHours}
-                    onChange={(e) => setRequestLeadHours(Number(e.target.value))}
-                    className="w-full rounded-xl border border-[#D8D2C5] px-3 py-2 font-mono text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-[#5C5850]">Телефон для перевода (СБП)</label>
-                  <input
-                    value={paymentPhone}
-                    onChange={(e) => setPaymentPhone(e.target.value)}
-                    placeholder="+7 999 123-45-67"
-                    className="w-full rounded-xl border border-[#D8D2C5] px-3 py-2 font-mono text-sm"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1 block text-xs font-medium text-[#5C5850]">Банк / получатель</label>
-                  <input
-                    value={paymentBank}
-                    onChange={(e) => setPaymentBank(e.target.value)}
-                    placeholder="Т-Банк (СБП)"
-                    className="w-full rounded-xl border border-[#D8D2C5] px-3 py-2 text-sm"
-                  />
-                </div>
-              </div>
-
-              <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-[#E4DFD4] bg-[#FBF9F5] p-3 text-xs font-medium text-[#1A1917]">
-                <input
-                  type="checkbox"
-                  checked={allowOffSchedule}
-                  onChange={(e) => setAllowOffSchedule(e.target.checked)}
-                  className="h-4 w-4 accent-[#2554E8]"
-                />
-                Разрешить ученикам подавать внеплановые заявки вне моего графика (вы можете одобрить или отклонить)
-              </label>
-
-              {/* Блокировки конкретных дат/часов */}
-              <div className="space-y-2 rounded-xl border border-[#E4DFD4] p-3.5">
-                <p className="text-xs font-semibold text-[#1A1917]">Закрыть конкретное время / выходной</p>
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <input
-                    type="date"
-                    value={blockDate}
-                    onChange={(e) => setBlockDate(e.target.value)}
-                    className="rounded-lg border border-[#D8D2C5] px-2.5 py-1.5 font-mono"
-                  />
-                  <label className="flex items-center gap-1.5">
-                    <input
-                      type="checkbox"
-                      checked={blockAllDay}
-                      onChange={(e) => setBlockAllDay(e.target.checked)}
-                    />
-                    Весь день
-                  </label>
-                  {!blockAllDay && (
-                    <>
-                      <input
-                        type="number"
-                        min={7}
-                        max={22}
-                        value={blockStart}
-                        onChange={(e) => setBlockStart(Number(e.target.value))}
-                        className="w-12 rounded-lg border border-[#D8D2C5] px-1.5 py-1 text-center font-mono"
-                      />
-                      <span>—</span>
-                      <input
-                        type="number"
-                        min={8}
-                        max={23}
-                        value={blockEnd}
-                        onChange={(e) => setBlockEnd(Number(e.target.value))}
-                        className="w-12 rounded-lg border border-[#D8D2C5] px-1.5 py-1 text-center font-mono"
-                      />
-                    </>
-                  )}
-                  <input
-                    value={blockReason}
-                    onChange={(e) => setBlockReason(e.target.value)}
-                    placeholder="Причина..."
-                    className="min-w-[120px] flex-1 rounded-lg border border-[#D8D2C5] px-2.5 py-1.5"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddBlock}
-                    className="inline-flex items-center gap-1 rounded-full bg-[#1A1917] px-3 py-1.5 font-semibold text-white"
-                  >
-                    <Plus className="h-3.5 w-3.5" />
-                    Закрыть
-                  </button>
-                </div>
-                {blockedSlots.length > 0 && (
-                  <div className="mt-2 flex flex-wrap gap-1.5">
-                    {blockedSlots.map((b) => (
-                      <span
-                        key={b.id}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[#E4DFD4] bg-[#FBF9F5] px-3 py-1 text-[11px]"
-                      >
-                        <span className="font-mono font-semibold">{b.date}</span>
-                        <span>{b.allDay ? 'весь день' : `${b.startHour}:00–${b.endHour}:00`}</span>
-                        {b.reason && <span className="text-[#6E6960]">({b.reason})</span>}
-                        <button
-                          type="button"
-                          onClick={() => setBlockedSlots((prev) => prev.filter((x) => x.id !== b.id))}
-                          className="text-[#F05A3E] hover:text-[#D94326]"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
-            </div>
-          </div>
-
-          <div className="flex justify-end gap-2 border-t border-[#EFECE4] pt-4">
-            <button
-              type="button"
-              onClick={() => setShowSettings(false)}
-              className="rounded-full border border-[#D8D2C5] px-4 py-2 text-xs font-semibold text-[#5C5850]"
-            >
-              Отмена
-            </button>
-            <button
-              type="submit"
-              disabled={savingSettings}
-              className="rounded-full bg-[#2554E8] px-5 py-2 text-xs font-semibold text-white hover:bg-[#1D44C4] disabled:opacity-60"
-            >
-              {savingSettings ? 'Сохраняем...' : 'Сохранить настройки'}
-            </button>
-          </div>
-        </form>
+      {user.role === 'TUTOR' && showSettings && settingsQuery.data && (
+        <TutorScheduleSettingsPanel
+          initialSettings={settingsQuery.data}
+          onSaved={() => {
+            setFormMsg('График, окна и реквизиты СБП сохранены');
+            setFormErr(null);
+            setShowSettings(false);
+            settingsQuery.refetch();
+            daySlotsQuery.refetch();
+          }}
+          onCancel={() => setShowSettings(false)}
+          onError={(msg) => setFormErr(msg)}
+        />
       )}
 
-      {/* Входящие заявки учеников на подтверждение */}
       {user.role === 'TUTOR' && requestedLessons.length > 0 && (
         <section className="space-y-3 rounded-2xl border border-[#F5B700] bg-[#FFFDF5] p-5">
           <div className="flex items-center justify-between">
@@ -635,7 +323,6 @@ export function TutorSchedulePage() {
         </section>
       )}
 
-      {/* Форма ручного создания урока с ценой, длительностью и подсказкой окон */}
       {user.role === 'TUTOR' && showCreateForm && (
         <form
           onSubmit={handleCreate}
@@ -699,13 +386,7 @@ export function TutorSchedulePage() {
               <label className="mb-1 block text-[11px] font-medium text-[#6E6960]">Длительность</label>
               <select
                 value={durationMin}
-                onChange={(e) => {
-                  const nextDur = Number(e.target.value);
-                  setDurationMin(nextDur);
-                  if (!priceTouched) {
-                    setPriceInput(String(Math.round((hourlyRate * nextDur) / 60)));
-                  }
-                }}
+                onChange={(e) => setDurationMin(Number(e.target.value))}
                 className="w-full rounded-xl border border-[#D8D2C5] bg-white px-3 py-2 text-sm"
               >
                 <option value={45}>45 мин</option>
@@ -720,18 +401,14 @@ export function TutorSchedulePage() {
                 type="number"
                 min={0}
                 step={50}
-                value={priceInput}
-                onChange={(e) => {
-                  setPriceTouched(true);
-                  setPriceInput(e.target.value);
-                }}
-                placeholder={String(Math.round((hourlyRate * durationMin) / 60))}
+                value={displayedPrice}
+                onChange={(e) => setCustomPrice(e.target.value)}
+                placeholder={String(autoPrice)}
                 className="w-full rounded-xl border border-[#D8D2C5] px-3 py-2 font-mono text-sm"
               />
             </div>
           </div>
 
-          {/* Живые окна выбранного дня */}
           {daySlotsQuery.data && (
             <div className="rounded-xl border border-[#E4DFD4] bg-[#FBF9F5] p-3">
               <p className="mb-2 text-[11px] font-semibold text-[#5C5850]">
@@ -798,7 +475,8 @@ export function TutorSchedulePage() {
               </thead>
               <tbody className="divide-y divide-[#EFECE4]">
                 {lessons.map((lesson) => {
-                  const billing = BILLING_LABELS[lesson.billingStatus] ?? BILLING_LABELS.NOT_REQUIRED;
+                  const billing = BILLING_STATUS_META[lesson.billingStatus] ?? BILLING_STATUS_META.NOT_REQUIRED;
+                  const statusMeta = LESSON_STATUS_META[lesson.status] ?? LESSON_STATUS_META.CANCELLED;
                   return (
                     <tr key={lesson.id} className="hover:bg-[#FBF9F5]/70">
                       <td className="whitespace-nowrap px-4 py-3 font-mono text-xs font-semibold text-[#2554E8] tabular-nums">
@@ -828,28 +506,10 @@ export function TutorSchedulePage() {
                         )}
                       </td>
                       <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-                            lesson.status === 'COMPLETED'
-                              ? 'bg-[#EBF9F4] text-[#12946B]'
-                              : lesson.status === 'SCHEDULED'
-                                ? 'bg-[#F4F7FF] text-[#2554E8]'
-                                : lesson.status === 'REQUESTED'
-                                  ? 'bg-[#FEF3C7] text-[#B45309]'
-                                  : 'bg-[#EFECE4] text-[#8D877B]'
-                          }`}
-                        >
-                          {lesson.status === 'COMPLETED'
-                            ? `Проведён${lesson.score ? ` · ${lesson.score}%` : ''}`
-                            : lesson.status === 'SCHEDULED'
-                              ? 'Запланирован'
-                              : lesson.status === 'REQUESTED'
-                                ? 'Заявка'
-                                : lesson.status === 'REJECTED'
-                                  ? 'Отклонена'
-                                  : lesson.status === 'EXPIRED'
-                                    ? 'Истекла'
-                                    : 'Отменён'}
+                        <span className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${statusMeta.cls}`}>
+                          {lesson.status === 'COMPLETED' && lesson.score
+                            ? `${statusMeta.label} · ${lesson.score}%`
+                            : statusMeta.label}
                         </span>
                       </td>
                       <td className="px-4 py-3 text-right">

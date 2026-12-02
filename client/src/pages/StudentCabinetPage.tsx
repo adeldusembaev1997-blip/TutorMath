@@ -21,16 +21,15 @@ import {
   YAxis,
 } from 'recharts';
 import { AuthPromptCard } from '../components/AuthPromptCard';
+import { RoleMismatchCard } from '../components/RoleMismatchCard';
 import { EmptyState, ErrorState, LoadingState } from '../components/StateFeedback';
 import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../hooks/useAuth';
-import { useRenderCounter } from '../hooks/useRenderCounter';
 import { api } from '../services/api';
 import { formatCurrency, formatDateTime, formatShortDate } from '../utils/format';
 
 export function StudentCabinetPage() {
-  useRenderCounter('StudentCabinetPage');
-  const { user, loading: authLoading, demoLogin } = useAuth();
+  const { user, loading: authLoading } = useAuth();
   const [selectedTopicId, setSelectedTopicId] = useState<string | undefined>(undefined);
   const [submittingHwId, setSubmittingHwId] = useState<string | null>(null);
   const [hwDraftId, setHwDraftId] = useState<string | null>(null);
@@ -53,27 +52,14 @@ export function StudentCabinetPage() {
   if (!user) return <AuthPromptCard preferredRole="STUDENT" title="Личный кабинет ученика" />;
   if (user.role !== 'STUDENT') {
     return (
-      <div className="mx-auto max-w-md rounded-2xl border border-[#1A1917] bg-white p-8 text-center shadow-[4px_4px_0px_#1A1917]">
-        <h2 className="font-display text-base font-semibold text-[#1A1917]">Вы вошли как репетитор</h2>
-        <p className="mt-1.5 text-sm text-[#6E6960]">
-          Переключитесь в демо-профиль ученика, чтобы посмотреть его расписание, корзину оплат и ДЗ.
-        </p>
-        <div className="mt-5 flex flex-col gap-2">
-          <button
-            type="button"
-            onClick={() => demoLogin('STUDENT')}
-            className="rounded-full bg-[#2554E8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1D44C4]"
-          >
-            Переключиться на ученика
-          </button>
-          <Link
-            to="/tutor/dashboard"
-            className="rounded-full border border-[#D8D2C5] px-4 py-2 text-sm font-medium text-[#1A1917] hover:border-[#1A1917]"
-          >
-            К прогнозу репетитора
-          </Link>
-        </div>
-      </div>
+      <RoleMismatchCard
+        expectedRole="STUDENT"
+        title="Вы вошли как репетитор"
+        description="Переключитесь в демо-профиль ученика, чтобы посмотреть его расписание, корзину оплат и ДЗ."
+        switchLabel="Переключиться на ученика"
+        altTo="/tutor/dashboard"
+        altLabel="К прогнозу репетитора"
+      />
     );
   }
   if (loading) return <LoadingState label="Загружаем ваш кабинет..." />;

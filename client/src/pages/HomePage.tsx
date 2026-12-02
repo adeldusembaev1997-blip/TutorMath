@@ -3,7 +3,6 @@ import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../hooks/useAuth';
-import { useRenderCounter } from '../hooks/useRenderCounter';
 import { api } from '../services/api';
 import { formatCurrency } from '../utils/format';
 
@@ -35,7 +34,6 @@ const benefits = [
 ];
 
 export function HomePage() {
-  useRenderCounter('HomePage');
   const { user, demoLogin } = useAuth();
   const navigate = useNavigate();
   const [busyRole, setBusyRole] = useState<'TUTOR' | 'STUDENT' | null>(null);

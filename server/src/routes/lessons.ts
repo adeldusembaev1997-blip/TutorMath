@@ -1,15 +1,25 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { upsertStudentTopicReview } from '../lib/access.js';
 import { prisma } from '../lib/prisma.js';
 import { expireOverdueRequests, hasIntervalOverlap } from '../lib/schedule.js';
-import { updateStabilityAfterReview } from '../math/forgettingCurve.js';
-import { requireAuth, type AuthedRequest } from '../middleware/auth.js';
+import { requireAuth, requireRole, type AuthedRequest } from '../middleware/auth.js';
 
 export const lessonsRouter = Router();
+
+const ALLOWED_TRANSITIONS: Record<string, string[]> = {
+  REQUESTED: ['SCHEDULED', 'REJECTED', 'CANCELLED'],
+  SCHEDULED: ['COMPLETED', 'CANCELLED'],
+};
 
 lessonsRouter.get('/', requireAuth, async (req: AuthedRequest, res) => {
   const tutorId = req.user?.role === 'TUTOR' ? req.user.tutorProfileId : undefined;
   const studentId = req.user?.role === 'STUDENT' ? req.user.studentProfileId : undefined;
+
+  if (!tutorId && !studentId) {
+    res.status(403).json({ error: 'Профиль пользователя не найден' });
+    return;
+  }
 
   await expireOverdueRequests(tutorId);
 
@@ -17,7 +27,7 @@ lessonsRouter.get('/', requireAuth, async (req: AuthedRequest, res) => {
 
   const lessons = await prisma.lesson.findMany({
     where: {
-      ...(tutorId ? { tutorId } : studentId ? { studentId } : {}),
+      ...(tutorId ? { tutorId } : { studentId }),
       ...(statusFilter ? { status: statusFilter as never } : {}),
     },
     include: {
@@ -52,7 +62,7 @@ lessonsRouter.get('/', requireAuth, async (req: AuthedRequest, res) => {
   );
 });
 
-lessonsRouter.post('/', requireAuth, async (req: AuthedRequest, res) => {
+lessonsRouter.post('/', requireAuth, requireRole('TUTOR'), async (req: AuthedRequest, res) => {
   const schema = z.object({
     studentId: z.string().min(1),
     subject: z.string().min(2),
@@ -76,7 +86,15 @@ lessonsRouter.post('/', requireAuth, async (req: AuthedRequest, res) => {
 
   await expireOverdueRequests(tutorId);
 
-  const tutor = await prisma.tutorProfile.findUnique({ where: { id: tutorId } });
+  const [tutor, student] = await Promise.all([
+    prisma.tutorProfile.findUnique({ where: { id: tutorId } }),
+    prisma.studentProfile.findUnique({ where: { id: parsed.data.studentId } }),
+  ]);
+  if (!student) {
+    res.status(404).json({ error: 'Ученик не найден' });
+    return;
+  }
+
   const start = new Date(parsed.data.startTime);
 
   const nearbyLessons = await prisma.lesson.findMany({
@@ -101,7 +119,7 @@ lessonsRouter.post('/', requireAuth, async (req: AuthedRequest, res) => {
   const lesson = await prisma.lesson.create({
     data: {
       tutorId,
-      studentId: parsed.data.studentId,
+      studentId: student.id,
       subject: parsed.data.subject,
       topicTitle: parsed.data.topicTitle,
       startTime: start,
@@ -154,7 +172,16 @@ lessonsRouter.patch('/:id', requireAuth, async (req: AuthedRequest, res) => {
     }
   }
 
-  // Check request expiration before approving
+  if (parsed.data.status && parsed.data.status !== existing.status) {
+    const allowed = ALLOWED_TRANSITIONS[existing.status] ?? [];
+    if (!allowed.includes(parsed.data.status)) {
+      res.status(409).json({
+        error: `Недопустимый переход статуса: ${existing.status} -> ${parsed.data.status}`,
+      });
+      return;
+    }
+  }
+
   if (
     parsed.data.status === 'SCHEDULED' &&
     existing.status === 'REQUESTED' &&
@@ -189,39 +216,13 @@ lessonsRouter.patch('/:id', requireAuth, async (req: AuthedRequest, res) => {
     },
   });
 
-  // Upsert Ebbinghaus TopicMastery on lesson completion with score so new topics appear automatically
   if (parsed.data.status === 'COMPLETED' && parsed.data.score !== undefined) {
-    const topics = await prisma.topicMastery.findMany({
-      where: { studentId: updated.studentId },
+    await upsertStudentTopicReview({
+      studentId: updated.studentId,
+      subject: updated.subject,
+      topicTitle: updated.topicTitle,
+      scorePercent: parsed.data.score,
     });
-    const normalizedTitle = updated.topicTitle.trim();
-    const matched = topics.find(
-      (t) =>
-        normalizedTitle.toLowerCase().includes(t.topicName.split(':')[0].toLowerCase()) ||
-        t.topicName.toLowerCase().includes(normalizedTitle.toLowerCase()),
-    );
-    if (matched) {
-      const nextStability = updateStabilityAfterReview(matched.stabilityDays, parsed.data.score);
-      await prisma.topicMastery.update({
-        where: { id: matched.id },
-        data: {
-          stabilityDays: nextStability,
-          lastReviewedAt: new Date(),
-          masteryScore: Math.round((matched.masteryScore + parsed.data.score) / 2),
-        },
-      });
-    } else {
-      await prisma.topicMastery.create({
-        data: {
-          studentId: updated.studentId,
-          subject: updated.subject,
-          topicName: normalizedTitle,
-          stabilityDays: parsed.data.score >= 85 ? 5.0 : parsed.data.score >= 65 ? 3.5 : 2.5,
-          lastReviewedAt: new Date(),
-          masteryScore: parsed.data.score,
-        },
-      });
-    }
   }
 
   res.json(updated);

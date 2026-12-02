@@ -1,77 +1,16 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { tutorHasStudentAccess } from '../lib/access.js';
 import { prisma } from '../lib/prisma.js';
-import { requireAuth, type AuthedRequest } from '../middleware/auth.js';
+import { requireAuth, requireRole, type AuthedRequest } from '../middleware/auth.js';
 
 export const financesRouter = Router();
 
-financesRouter.get('/', requireAuth, async (req: AuthedRequest, res) => {
-  const tutorId = req.user?.tutorProfileId;
-  const studentId = req.user?.studentProfileId;
-  const where = tutorId ? { tutorId } : studentId ? { studentId } : undefined;
-
-  const [payments, completedLessons] = await Promise.all([
-    prisma.payment.findMany({
-      where,
-      include: {
-        student: { include: { user: { select: { fullName: true } } } },
-        lessons: {
-          select: { id: true, topicTitle: true, subject: true, startTime: true, durationMin: true, price: true },
-          orderBy: { startTime: 'asc' },
-        },
-      },
-      orderBy: { paidAt: 'desc' },
-    }),
-    prisma.lesson.findMany({
-      where: { ...(where ?? {}), status: 'COMPLETED' },
-      select: { price: true, durationMin: true, billingStatus: true },
-    }),
-  ]);
-
-  const totalPaid = payments
-    .filter((p) => p.status === 'PAID')
-    .reduce((acc, p) => acc + p.amount, 0);
-  const totalReported = payments
-    .filter((p) => p.status === 'REPORTED')
-    .reduce((acc, p) => acc + p.amount, 0);
-  const totalUnpaid = completedLessons
-    .filter((l) => l.billingStatus === 'UNPAID')
-    .reduce((acc, l) => acc + l.price, 0);
-
-  const totalHours = completedLessons.reduce((acc, l) => acc + l.durationMin / 60, 0);
-  const totalLessonRevenue = completedLessons.reduce((acc, l) => acc + l.price, 0);
-  const effectiveHourlyRate = totalHours > 0 ? Math.round(totalLessonRevenue / totalHours) : 0;
-
-  res.json({
-    summary: {
-      totalPaid,
-      totalReported,
-      totalUnpaid,
-      totalPending: totalReported + totalUnpaid,
-      effectiveHourlyRate,
-      completedLessonsCount: completedLessons.length,
-    },
-    payments: payments.map((p) => ({
-      id: p.id,
-      studentId: p.studentId,
-      studentName: p.student.user.fullName,
-      amount: p.amount,
-      lessonsCount: p.lessonsCount,
-      status: p.status,
-      comment: p.comment,
-      phoneSnapshot: p.phoneSnapshot,
-      bankSnapshot: p.bankSnapshot,
-      paidAt: p.paidAt,
-      lessons: p.lessons,
-    })),
-  });
-});
-
 // Student batch payment from their cart for a specific tutor
-financesRouter.post('/cart/pay', requireAuth, async (req: AuthedRequest, res) => {
+financesRouter.post('/cart/pay', requireAuth, requireRole('STUDENT'), async (req: AuthedRequest, res) => {
   const studentId = req.user?.studentProfileId;
-  if (req.user?.role !== 'STUDENT' || !studentId) {
-    res.status(403).json({ error: 'Оплату из корзины может отправить только ученик' });
+  if (!studentId) {
+    res.status(403).json({ error: 'Профиль ученика не найден' });
     return;
   }
 
@@ -150,11 +89,11 @@ financesRouter.post('/cart/pay', requireAuth, async (req: AuthedRequest, res) =>
   res.status(201).json(payment);
 });
 
-// Tutor manually marks specific unpaid lessons of a student as PAID
-financesRouter.post('/manual-pay', requireAuth, async (req: AuthedRequest, res) => {
+// Tutor manually marks specific unpaid lessons of their student as PAID
+financesRouter.post('/manual-pay', requireAuth, requireRole('TUTOR'), async (req: AuthedRequest, res) => {
   const tutorId = req.user?.tutorProfileId;
-  if (req.user?.role !== 'TUTOR' || !tutorId) {
-    res.status(403).json({ error: 'Доступно только репетитору' });
+  if (!tutorId) {
+    res.status(403).json({ error: 'Профиль репетитора не найден' });
     return;
   }
 
@@ -167,6 +106,11 @@ financesRouter.post('/manual-pay', requireAuth, async (req: AuthedRequest, res) 
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: 'Выберите занятия для отметки оплаты' });
+    return;
+  }
+
+  if (!(await tutorHasStudentAccess(tutorId, parsed.data.studentId))) {
+    res.status(403).json({ error: 'Ученик не относится к этому репетитору' });
     return;
   }
 
@@ -216,16 +160,15 @@ financesRouter.post('/manual-pay', requireAuth, async (req: AuthedRequest, res) 
   res.status(201).json(payment);
 });
 
-financesRouter.patch('/:id/confirm', requireAuth, async (req: AuthedRequest, res) => {
+financesRouter.patch('/:id/confirm', requireAuth, requireRole('TUTOR'), async (req: AuthedRequest, res) => {
   const tutorId = req.user?.tutorProfileId;
-  if (req.user?.role !== 'TUTOR' || !tutorId) {
-    res.status(403).json({ error: 'Подтверждать оплату может только репетитор' });
+  const payment = await prisma.payment.findUnique({ where: { id: String(req.params.id) } });
+  if (!payment || !tutorId || payment.tutorId !== tutorId) {
+    res.status(404).json({ error: 'Платёж не найден' });
     return;
   }
-
-  const payment = await prisma.payment.findUnique({ where: { id: String(req.params.id) } });
-  if (!payment || payment.tutorId !== tutorId) {
-    res.status(404).json({ error: 'Платёж не найден' });
+  if (payment.status !== 'REPORTED' && payment.status !== 'PENDING') {
+    res.status(409).json({ error: 'Этот платёж уже обработан' });
     return;
   }
 
@@ -246,19 +189,18 @@ financesRouter.patch('/:id/confirm', requireAuth, async (req: AuthedRequest, res
   res.json(updated);
 });
 
-financesRouter.patch('/:id/reject', requireAuth, async (req: AuthedRequest, res) => {
+financesRouter.patch('/:id/reject', requireAuth, requireRole('TUTOR'), async (req: AuthedRequest, res) => {
   const tutorId = req.user?.tutorProfileId;
-  if (req.user?.role !== 'TUTOR' || !tutorId) {
-    res.status(403).json({ error: 'Отклонять отметку об оплате может только репетитор' });
-    return;
-  }
-
   const schema = z.object({ comment: z.string().max(300).optional() });
   const parsed = schema.safeParse(req.body ?? {});
 
   const payment = await prisma.payment.findUnique({ where: { id: String(req.params.id) } });
-  if (!payment || payment.tutorId !== tutorId) {
+  if (!payment || !tutorId || payment.tutorId !== tutorId) {
     res.status(404).json({ error: 'Платёж не найден' });
+    return;
+  }
+  if (payment.status !== 'REPORTED' && payment.status !== 'PENDING') {
+    res.status(409).json({ error: 'Можно отклонить только ожидающий проверки платёж' });
     return;
   }
 
@@ -279,28 +221,5 @@ financesRouter.patch('/:id/reject', requireAuth, async (req: AuthedRequest, res)
     return p;
   });
 
-  res.json(updated);
-});
-
-// Backwards-compatible alias
-financesRouter.patch('/:id/mark-paid', requireAuth, async (req: AuthedRequest, res) => {
-  const tutorId = req.user?.tutorProfileId;
-  const payment = await prisma.payment.findUnique({ where: { id: String(req.params.id) } });
-  if (!payment || (tutorId && payment.tutorId !== tutorId)) {
-    res.status(404).json({ error: 'Платёж не найден' });
-    return;
-  }
-
-  const updated = await prisma.$transaction(async (tx) => {
-    const p = await tx.payment.update({
-      where: { id: payment.id },
-      data: { status: 'PAID', paidAt: new Date() },
-    });
-    await tx.lesson.updateMany({
-      where: { paymentId: payment.id },
-      data: { billingStatus: 'PAID' },
-    });
-    return p;
-  });
   res.json(updated);
 });

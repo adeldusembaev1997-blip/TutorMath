@@ -4,20 +4,14 @@ import { Link, useParams } from 'react-router-dom';
 import { EmptyState, ErrorState, LoadingState } from '../components/StateFeedback';
 import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../hooks/useAuth';
-import { useRenderCounter } from '../hooks/useRenderCounter';
 import { api } from '../services/api';
-import { formatCurrency, formatDateTime } from '../utils/format';
-
-function getTodayMsk(): string {
-  return new Date(Date.now() + 3 * 3600 * 1000).toISOString().slice(0, 10);
-}
+import { formatCurrency, formatDateTime, getFutureDateMsk } from '../utils/format';
 
 export function TutorProfilePage() {
-  useRenderCounter('TutorProfilePage');
   const { id = '' } = useParams();
   const { user, demoLogin } = useAuth();
 
-  const [selectedDate, setSelectedDate] = useState(getTodayMsk);
+  const [selectedDate, setSelectedDate] = useState(() => getFutureDateMsk(0));
   const [selectedHour, setSelectedHour] = useState<number | null>(null);
   const [selectedOffSchedule, setSelectedOffSchedule] = useState(false);
   const [showOffSchedule, setShowOffSchedule] = useState(false);
@@ -40,9 +34,35 @@ export function TutorProfilePage() {
     setBookingErr(null);
   };
 
+  const slotData = slotsQuery.data;
+
+  // Validate duration extension against occupied hours and schedule window boundaries
+  let durationBlockedError: string | null = null;
+  let durationTurnsOffSchedule = false;
+  if (selectedHour !== null && slotData) {
+    const neededHours = Math.ceil(durationMin / 60);
+    const openHourSet = new Set(slotData.slots.filter((s) => s.isAvailable).map((s) => s.hour));
+    const bookedSet = new Set(slotData.bookedHours);
+    for (let offset = 0; offset < neededHours; offset++) {
+      const h = selectedHour + offset;
+      if (bookedSet.has(h)) {
+        durationBlockedError = `При длительности ${durationMin} мин занятие наложится на уже занятый час (${String(h).padStart(2, '0')}:00).`;
+        break;
+      }
+      if (!selectedOffSchedule && !openHourSet.has(h)) {
+        durationTurnsOffSchedule = true;
+      }
+    }
+    if (!durationBlockedError && durationTurnsOffSchedule && !slotData.allowOffScheduleRequests) {
+      durationBlockedError = `Длительность ${durationMin} мин выходит за рамки рабочего графика преподавателя.`;
+    }
+  }
+
+  const effectiveOffSchedule = selectedOffSchedule || durationTurnsOffSchedule;
+
   const handleBook = async (e: FormEvent) => {
     e.preventDefault();
-    if (selectedHour === null || !user || user.role !== 'STUDENT') return;
+    if (selectedHour === null || !user || user.role !== 'STUDENT' || durationBlockedError) return;
     setBookingLoading(true);
     setBookingMsg(null);
     setExpiresAtMsg(null);
@@ -57,7 +77,7 @@ export function TutorProfilePage() {
         studentComment: studentComment.trim() || undefined,
       });
       setBookingMsg(
-        selectedOffSchedule
+        effectiveOffSchedule
           ? `Внеплановая заявка на ${selectedDate} в ${String(selectedHour).padStart(2, '0')}:00 отправлена репетитору`
           : `Заявка на ${selectedDate} в ${String(selectedHour).padStart(2, '0')}:00 отправлена репетитору`,
       );
@@ -81,7 +101,6 @@ export function TutorProfilePage() {
 
   const tutor = tutorQuery.data;
   const estimatedPrice = Math.round((tutor.hourlyRate * durationMin) / 60);
-  const slotData = slotsQuery.data;
 
   return (
     <div className="space-y-6">
@@ -133,7 +152,7 @@ export function TutorProfilePage() {
           <input
             type="date"
             value={selectedDate}
-            min={getTodayMsk()}
+            min={getFutureDateMsk(0)}
             onChange={(e) => {
               setSelectedDate(e.target.value);
               setSelectedHour(null);
@@ -266,7 +285,7 @@ export function TutorProfilePage() {
                 <p className="text-sm font-semibold text-[#1A1917]">
                   Заявка на {selectedDate} в {String(selectedHour).padStart(2, '0')}:00
                 </p>
-                {selectedOffSchedule && (
+                {effectiveOffSchedule && (
                   <span className="rounded-full bg-[#FEF3C7] px-2.5 py-0.5 text-[11px] font-semibold text-[#B45309]">
                     Вне графика
                   </span>
@@ -341,9 +360,20 @@ export function TutorProfilePage() {
                   </div>
                 </div>
 
+                {durationBlockedError && (
+                  <p className="rounded-xl border border-[#F05A3E]/40 bg-[#FFF5F2] px-3 py-2 text-xs text-[#D94326]">
+                    {durationBlockedError}
+                  </p>
+                )}
+                {!durationBlockedError && durationTurnsOffSchedule && (
+                  <p className="rounded-xl border border-[#F5B700]/60 bg-[#FFFDF5] px-3 py-2 text-xs text-[#8A5A00]">
+                    Хвост выбранной длительности выходит за границы рабочего графика — заявка пойдёт как внеплановая.
+                  </p>
+                )}
+
                 <div>
                   <label className="mb-1 block text-[11px] font-medium text-[#6E6960]">
-                    Комментарий преподавателю {selectedOffSchedule ? '(укажите, почему удобно именно это время)' : '(необязательно)'}
+                    Комментарий преподавателю {effectiveOffSchedule ? '(укажите, почему удобно именно это время)' : '(необязательно)'}
                   </label>
                   <input
                     value={studentComment}
@@ -359,7 +389,7 @@ export function TutorProfilePage() {
                   </p>
                   <button
                     type="submit"
-                    disabled={bookingLoading}
+                    disabled={bookingLoading || Boolean(durationBlockedError)}
                     className="inline-flex items-center justify-center gap-2 rounded-full bg-[#2554E8] px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-[#1D44C4] disabled:opacity-60"
                   >
                     {bookingLoading ? 'Отправляем заявку...' : 'Отправить заявку'}

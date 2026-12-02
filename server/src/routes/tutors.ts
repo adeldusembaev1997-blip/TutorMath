@@ -1,3 +1,4 @@
+import type { TutorProfile } from '@prisma/client';
 import { Router } from 'express';
 import { z } from 'zod';
 import { prisma } from '../lib/prisma.js';
@@ -15,7 +16,7 @@ import {
 } from '../lib/schedule.js';
 import { parseSubjects, serializeSubjects } from '../lib/subjects.js';
 import { DEFAULT_SCORING_WEIGHTS, scoreDaySlots, type ScoringWeights } from '../math/slotScoring.js';
-import { requireAuth, type AuthedRequest } from '../middleware/auth.js';
+import { requireAuth, requireRole, type AuthedRequest } from '../middleware/auth.js';
 
 function parseScoringWeights(raw: string): Partial<ScoringWeights> {
   try {
@@ -23,6 +24,22 @@ function parseScoringWeights(raw: string): Partial<ScoringWeights> {
   } catch {
     return DEFAULT_SCORING_WEIGHTS;
   }
+}
+
+function buildTutorSettingsPayload(tutor: TutorProfile) {
+  return {
+    id: tutor.id,
+    bio: tutor.bio,
+    subjects: parseSubjects(tutor.subjects),
+    hourlyRate: tutor.hourlyRate,
+    maxDailyLessons: tutor.maxDailyLessons,
+    allowOffScheduleRequests: tutor.allowOffScheduleRequests,
+    requestLeadHours: tutor.requestLeadHours,
+    paymentPhone: tutor.paymentPhone,
+    paymentBank: tutor.paymentBank,
+    weeklySchedule: parseWeeklySchedule(tutor.weeklyScheduleJson, tutor.workStartHour, tutor.workEndHour),
+    blockedSlots: parseBlockedSlots(tutor.blockedSlotsJson),
+  };
 }
 
 export const tutorsRouter = Router();
@@ -33,7 +50,7 @@ tutorsRouter.get('/', async (req, res) => {
   const search = typeof req.query.q === 'string' ? req.query.q.trim().toLowerCase() : '';
 
   const tutors = await prisma.tutorProfile.findMany({
-    include: { user: { select: { fullName: true, email: true } } },
+    include: { user: { select: { fullName: true } } },
     orderBy: { rating: 'desc' },
   });
 
@@ -70,38 +87,20 @@ tutorsRouter.get('/', async (req, res) => {
   res.json(filtered);
 });
 
-tutorsRouter.get('/me/settings', requireAuth, async (req: AuthedRequest, res) => {
+tutorsRouter.get('/me/settings', requireAuth, requireRole('TUTOR'), async (req: AuthedRequest, res) => {
   const tutorId = req.user?.tutorProfileId;
-  if (!tutorId) {
-    res.status(403).json({ error: 'Доступно только репетитору' });
-    return;
-  }
-
-  const tutor = await prisma.tutorProfile.findUnique({ where: { id: tutorId } });
+  const tutor = tutorId ? await prisma.tutorProfile.findUnique({ where: { id: tutorId } }) : null;
   if (!tutor) {
     res.status(404).json({ error: 'Профиль репетитора не найден' });
     return;
   }
-
-  res.json({
-    id: tutor.id,
-    bio: tutor.bio,
-    subjects: parseSubjects(tutor.subjects),
-    hourlyRate: tutor.hourlyRate,
-    maxDailyLessons: tutor.maxDailyLessons,
-    allowOffScheduleRequests: tutor.allowOffScheduleRequests,
-    requestLeadHours: tutor.requestLeadHours,
-    paymentPhone: tutor.paymentPhone,
-    paymentBank: tutor.paymentBank,
-    weeklySchedule: parseWeeklySchedule(tutor.weeklyScheduleJson, tutor.workStartHour, tutor.workEndHour),
-    blockedSlots: parseBlockedSlots(tutor.blockedSlotsJson),
-  });
+  res.json(buildTutorSettingsPayload(tutor));
 });
 
-tutorsRouter.patch('/me/settings', requireAuth, async (req: AuthedRequest, res) => {
+tutorsRouter.patch('/me/settings', requireAuth, requireRole('TUTOR'), async (req: AuthedRequest, res) => {
   const tutorId = req.user?.tutorProfileId;
   if (!tutorId) {
-    res.status(403).json({ error: 'Доступно только репетитору' });
+    res.status(404).json({ error: 'Профиль репетитора не найден' });
     return;
   }
 
@@ -190,26 +189,14 @@ tutorsRouter.patch('/me/settings', requireAuth, async (req: AuthedRequest, res) 
     },
   });
 
-  res.json({
-    id: updated.id,
-    bio: updated.bio,
-    subjects: parseSubjects(updated.subjects),
-    hourlyRate: updated.hourlyRate,
-    maxDailyLessons: updated.maxDailyLessons,
-    allowOffScheduleRequests: updated.allowOffScheduleRequests,
-    requestLeadHours: updated.requestLeadHours,
-    paymentPhone: updated.paymentPhone,
-    paymentBank: updated.paymentBank,
-    weeklySchedule: parseWeeklySchedule(updated.weeklyScheduleJson, updated.workStartHour, updated.workEndHour),
-    blockedSlots: parseBlockedSlots(updated.blockedSlotsJson),
-  });
+  res.json(buildTutorSettingsPayload(updated));
 });
 
 tutorsRouter.get('/:id', async (req, res) => {
   const tutor = await prisma.tutorProfile.findUnique({
     where: { id: String(req.params.id) },
     include: {
-      user: { select: { fullName: true, email: true } },
+      user: { select: { fullName: true } },
       _count: { select: { students: true, lessons: true } },
     },
   });
@@ -220,20 +207,12 @@ tutorsRouter.get('/:id', async (req, res) => {
   }
 
   res.json({
-    id: tutor.id,
+    ...buildTutorSettingsPayload(tutor),
     fullName: tutor.user.fullName,
-    bio: tutor.bio,
     experienceYears: tutor.experienceYears,
-    subjects: parseSubjects(tutor.subjects),
-    hourlyRate: tutor.hourlyRate,
     rating: tutor.rating,
     workStartHour: tutor.workStartHour,
     workEndHour: tutor.workEndHour,
-    maxDailyLessons: tutor.maxDailyLessons,
-    allowOffScheduleRequests: tutor.allowOffScheduleRequests,
-    requestLeadHours: tutor.requestLeadHours,
-    paymentBank: tutor.paymentBank,
-    weeklySchedule: parseWeeklySchedule(tutor.weeklyScheduleJson, tutor.workStartHour, tutor.workEndHour),
     scoringWeights: parseScoringWeights(tutor.scoringWeightsJson),
     studentsCount: tutor._count.students,
     lessonsCount: tutor._count.lessons,
@@ -255,7 +234,6 @@ tutorsRouter.get('/:id/slots', async (req, res) => {
   await expireOverdueRequests(tutor.id);
 
   const { dayStart, dayEnd } = getDayRangeUtc(dateStr);
-  // Include lessons that started slightly before dayStart in case of long durations
   const windowQueryStart = new Date(dayStart.getTime() - 4 * 3600 * 1000);
 
   const activeLessons = await prisma.lesson.findMany({
@@ -325,8 +303,8 @@ tutorsRouter.get('/:id/slots', async (req, res) => {
   });
 });
 
-tutorsRouter.post('/:id/book', requireAuth, async (req: AuthedRequest, res) => {
-  if (req.user?.role !== 'STUDENT' || !req.user.studentProfileId) {
+tutorsRouter.post('/:id/book', requireAuth, requireRole('STUDENT'), async (req: AuthedRequest, res) => {
+  if (!req.user?.studentProfileId) {
     res.status(403).json({ error: 'Подать заявку на урок можно только из аккаунта ученика' });
     return;
   }
@@ -407,7 +385,6 @@ tutorsRouter.post('/:id/book', requireAuth, async (req: AuthedRequest, res) => {
     return;
   }
 
-  // Link primary tutor if student hasn't been attached to any tutor yet
   if (!studentProfile.tutorId) {
     await prisma.studentProfile.update({
       where: { id: studentProfile.id },

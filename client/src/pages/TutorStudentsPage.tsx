@@ -5,12 +5,10 @@ import { AuthPromptCard } from '../components/AuthPromptCard';
 import { EmptyState, ErrorState, LoadingState } from '../components/StateFeedback';
 import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../hooks/useAuth';
-import { useRenderCounter } from '../hooks/useRenderCounter';
 import { api } from '../services/api';
 import { formatCurrency } from '../utils/format';
 
 export function TutorStudentsPage() {
-  useRenderCounter('TutorStudentsPage');
   const { user, loading: authLoading } = useAuth();
   const [search, setSearch] = useState('');
   const [showAdd, setShowAdd] = useState(false);

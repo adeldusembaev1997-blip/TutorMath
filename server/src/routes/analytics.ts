@@ -1,22 +1,21 @@
 import { Router } from 'express';
 import { z } from 'zod';
-import { prisma } from '../lib/prisma.js';
-import { expireOverdueRequests } from '../lib/schedule.js';
 import {
-  buildForgettingCurveSeries,
-  evaluateStudentTopics,
-  updateStabilityAfterReview,
-} from '../math/forgettingCurve.js';
+  studentBelongsToTutorWhere,
+  tutorHasStudentAccess,
+  upsertStudentTopicReview,
+} from '../lib/access.js';
+import { prisma } from '../lib/prisma.js';
+import { expireOverdueRequests, getMskWeekMonday } from '../lib/schedule.js';
+import { buildForgettingCurveSeries, evaluateStudentTopics } from '../math/forgettingCurve.js';
 import { buildRevenueForecast } from '../math/revenueForecast.js';
-import { requireAuth, type AuthedRequest } from '../middleware/auth.js';
+import { requireAuth, requireRole, type AuthedRequest } from '../middleware/auth.js';
 
 export const analyticsRouter = Router();
 
-analyticsRouter.get('/dashboard', requireAuth, async (req: AuthedRequest, res) => {
+analyticsRouter.get('/dashboard', requireAuth, requireRole('TUTOR'), async (req: AuthedRequest, res) => {
   const tutorId = req.user?.tutorProfileId;
-  const tutor = tutorId
-    ? await prisma.tutorProfile.findUnique({ where: { id: tutorId } })
-    : await prisma.tutorProfile.findFirst();
+  const tutor = tutorId ? await prisma.tutorProfile.findUnique({ where: { id: tutorId } }) : null;
 
   if (!tutor) {
     res.status(404).json({ error: 'Профиль репетитора не найден' });
@@ -36,11 +35,11 @@ analyticsRouter.get('/dashboard', requireAuth, async (req: AuthedRequest, res) =
       orderBy: { startTime: 'asc' },
     }),
     prisma.studentProfile.findMany({
-      where: { OR: [{ tutorId: tutor.id }, { lessons: { some: { tutorId: tutor.id } } }] },
+      where: studentBelongsToTutorWhere(tutor.id),
       include: { topicMastery: true, user: { select: { fullName: true } } },
     }),
     prisma.homework.findMany({
-      where: { student: { OR: [{ tutorId: tutor.id }, { lessons: { some: { tutorId: tutor.id } } }] }, status: 'SUBMITTED' },
+      where: { student: studentBelongsToTutorWhere(tutor.id), status: 'SUBMITTED' },
       include: {
         student: { include: { user: { select: { fullName: true } } } },
         lesson: { select: { topicTitle: true, subject: true } },
@@ -69,15 +68,10 @@ analyticsRouter.get('/dashboard', requireAuth, async (req: AuthedRequest, res) =
   const requested = lessons.filter((l) => l.status === 'REQUESTED');
   const unpaidCompleted = completed.filter((l) => l.billingStatus === 'UNPAID');
 
-  // Group completed lessons into ISO-week buckets (chronological order)
   const weeklyBuckets = new Map<string, { revenue: number; count: number; minDate: number }>();
   for (const lesson of completed) {
-    const d = new Date(lesson.startTime);
-    const day = d.getUTCDay() || 7;
-    const monday = new Date(d);
-    monday.setUTCDate(d.getUTCDate() - day + 1);
-    const key = monday.toISOString().slice(5, 10);
-    const existing = weeklyBuckets.get(key) ?? { revenue: 0, count: 0, minDate: monday.getTime() };
+    const { key, minDate } = getMskWeekMonday(new Date(lesson.startTime));
+    const existing = weeklyBuckets.get(key) ?? { revenue: 0, count: 0, minDate };
     existing.revenue += lesson.price;
     existing.count += 1;
     weeklyBuckets.set(key, existing);
@@ -109,7 +103,6 @@ analyticsRouter.get('/dashboard', requireAuth, async (req: AuthedRequest, res) =
       })),
   );
 
-  // Group UNPAID lessons by student for tutor visibility & manual settlement
   const unpaidMap = new Map<
     string,
     {
@@ -203,37 +196,38 @@ analyticsRouter.get('/dashboard', requireAuth, async (req: AuthedRequest, res) =
   });
 });
 
-analyticsRouter.get('/student-cabinet', requireAuth, async (req: AuthedRequest, res) => {
+analyticsRouter.get('/student-cabinet', requireAuth, requireRole('STUDENT'), async (req: AuthedRequest, res) => {
   await expireOverdueRequests();
 
-  const includeOpts = {
-    user: { select: { fullName: true } },
-    tutor: { include: { user: { select: { fullName: true } } } },
-    lessons: {
-      include: {
-        tutor: { include: { user: { select: { fullName: true } } } },
-      },
-      orderBy: { startTime: 'asc' as const },
-    },
-    homeworks: { orderBy: { dueDate: 'asc' as const } },
-    topicMastery: true,
-    payments: {
-      include: {
-        tutor: { include: { user: { select: { fullName: true } } } },
-        lessons: { select: { id: true, topicTitle: true, startTime: true, price: true } },
-      },
-      orderBy: { paidAt: 'desc' as const },
-      take: 15,
-    },
-  };
-
-  let student = req.user?.studentProfileId
-    ? await prisma.studentProfile.findUnique({ where: { id: req.user.studentProfileId }, include: includeOpts })
-    : null;
-
-  if (!student) {
-    student = await prisma.studentProfile.findFirst({ include: includeOpts });
+  const studentProfileId = req.user?.studentProfileId;
+  if (!studentProfileId) {
+    res.status(404).json({ error: 'Профиль ученика не найден' });
+    return;
   }
+
+  const student = await prisma.studentProfile.findUnique({
+    where: { id: studentProfileId },
+    include: {
+      user: { select: { fullName: true } },
+      tutor: { include: { user: { select: { fullName: true } } } },
+      lessons: {
+        include: {
+          tutor: { include: { user: { select: { fullName: true } } } },
+        },
+        orderBy: { startTime: 'asc' },
+      },
+      homeworks: { orderBy: { dueDate: 'asc' } },
+      topicMastery: true,
+      payments: {
+        include: {
+          tutor: { include: { user: { select: { fullName: true } } } },
+          lessons: { select: { id: true, topicTitle: true, startTime: true, price: true } },
+        },
+        orderBy: { paidAt: 'desc' },
+        take: 15,
+      },
+    },
+  });
 
   if (!student) {
     res.status(404).json({ error: 'Профиль ученика не найден' });
@@ -249,7 +243,6 @@ analyticsRouter.get('/student-cabinet', requireAuth, async (req: AuthedRequest, 
     student.retentionThreshold,
   );
 
-  // Build payment cart grouped by tutor (so each tutor has their own payment phone & unpaid lessons batch)
   const cartByTutor = new Map<
     string,
     {
@@ -392,11 +385,21 @@ analyticsRouter.get('/student-cabinet', requireAuth, async (req: AuthedRequest, 
   });
 });
 
-analyticsRouter.patch('/homeworks/:id/submit', requireAuth, async (req, res) => {
+analyticsRouter.patch('/homeworks/:id/submit', requireAuth, requireRole('STUDENT'), async (req: AuthedRequest, res) => {
+  const hw = await prisma.homework.findUnique({ where: { id: String(req.params.id) } });
+  if (!hw) {
+    res.status(404).json({ error: 'Домашнее задание не найдено' });
+    return;
+  }
+  if (!req.user?.studentProfileId || hw.studentId !== req.user.studentProfileId) {
+    res.status(403).json({ error: 'Нельзя сдать чужое домашнее задание' });
+    return;
+  }
+
   const schema = z.object({ submissionNote: z.string().max(600).optional() });
   const parsed = schema.safeParse(req.body ?? {});
   const updated = await prisma.homework.update({
-    where: { id: String(req.params.id) },
+    where: { id: hw.id },
     data: {
       status: 'SUBMITTED',
       ...(parsed.success && parsed.data.submissionNote ? { submissionNote: parsed.data.submissionNote.trim() } : {}),
@@ -405,12 +408,7 @@ analyticsRouter.patch('/homeworks/:id/submit', requireAuth, async (req, res) => 
   res.json(updated);
 });
 
-analyticsRouter.patch('/homeworks/:id/grade', requireAuth, async (req: AuthedRequest, res) => {
-  if (req.user?.role !== 'TUTOR') {
-    res.status(403).json({ error: 'Оценивать ДЗ может только репетитор' });
-    return;
-  }
-
+analyticsRouter.patch('/homeworks/:id/grade', requireAuth, requireRole('TUTOR'), async (req: AuthedRequest, res) => {
   const schema = z.object({ grade: z.number().int().min(0).max(100) });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
@@ -428,32 +426,23 @@ analyticsRouter.patch('/homeworks/:id/grade', requireAuth, async (req: AuthedReq
     return;
   }
 
+  const tutorId = req.user?.tutorProfileId;
+  if (!tutorId || !(await tutorHasStudentAccess(tutorId, hw.studentId))) {
+    res.status(403).json({ error: 'Нет прав на проверку ДЗ этого ученика' });
+    return;
+  }
+
   const updated = await prisma.homework.update({
     where: { id: hw.id },
     data: { status: 'GRADED', grade: parsed.data.grade },
   });
 
-  const candidateTopics = await prisma.topicMastery.findMany({
-    where: { studentId: hw.studentId },
+  await upsertStudentTopicReview({
+    studentId: hw.studentId,
+    subject: hw.lesson?.subject ?? 'Математика',
+    topicTitle: hw.lesson?.topicTitle ?? hw.title,
+    scorePercent: parsed.data.grade,
   });
-  const matchingTopic =
-    candidateTopics.find(
-      (t) =>
-        hw.title.toLowerCase().includes(t.topicName.split(':')[0].toLowerCase()) ||
-        (hw.lesson && t.topicName.toLowerCase().includes(hw.lesson.topicTitle.toLowerCase())),
-    ) ?? candidateTopics.find((t) => (hw.lesson ? t.subject === hw.lesson.subject : false));
-
-  if (matchingTopic) {
-    const nextStability = updateStabilityAfterReview(matchingTopic.stabilityDays, parsed.data.grade);
-    await prisma.topicMastery.update({
-      where: { id: matchingTopic.id },
-      data: {
-        stabilityDays: nextStability,
-        lastReviewedAt: new Date(),
-        masteryScore: Math.round((matchingTopic.masteryScore + parsed.data.grade) / 2),
-      },
-    });
-  }
 
   res.json(updated);
 });

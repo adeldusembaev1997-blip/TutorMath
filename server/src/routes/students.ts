@@ -1,6 +1,7 @@
 import bcrypt from 'bcryptjs';
 import { Router } from 'express';
 import { z } from 'zod';
+import { studentBelongsToTutorWhere, tutorHasStudentAccess } from '../lib/access.js';
 import { prisma } from '../lib/prisma.js';
 import { expireOverdueRequests } from '../lib/schedule.js';
 import {
@@ -8,24 +9,25 @@ import {
   evaluateStudentTopics,
   updateStabilityAfterReview,
 } from '../math/forgettingCurve.js';
-import { requireAuth, type AuthedRequest } from '../middleware/auth.js';
+import { requireAuth, requireRole, type AuthedRequest } from '../middleware/auth.js';
 
 export const studentsRouter = Router();
 
-studentsRouter.get('/', requireAuth, async (req: AuthedRequest, res) => {
+studentsRouter.get('/', requireAuth, requireRole('TUTOR'), async (req: AuthedRequest, res) => {
   const tutorId = req.user?.tutorProfileId;
+  if (!tutorId) {
+    res.status(403).json({ error: 'Профиль репетитора не найден' });
+    return;
+  }
+
   await expireOverdueRequests(tutorId);
 
   const students = await prisma.studentProfile.findMany({
-    where: tutorId
-      ? {
-          OR: [{ tutorId }, { lessons: { some: { tutorId } } }],
-        }
-      : undefined,
+    where: studentBelongsToTutorWhere(tutorId),
     include: {
       user: { select: { fullName: true, email: true } },
       lessons: {
-        where: tutorId ? { tutorId } : undefined,
+        where: { tutorId },
         select: { status: true, score: true, price: true, billingStatus: true },
       },
       topicMastery: true,
@@ -66,9 +68,9 @@ studentsRouter.get('/', requireAuth, async (req: AuthedRequest, res) => {
   res.json(payload);
 });
 
-studentsRouter.post('/', requireAuth, async (req: AuthedRequest, res) => {
+studentsRouter.post('/', requireAuth, requireRole('TUTOR'), async (req: AuthedRequest, res) => {
   const tutorId = req.user?.tutorProfileId;
-  if (req.user?.role !== 'TUTOR' || !tutorId) {
+  if (!tutorId) {
     res.status(403).json({ error: 'Добавлять учеников может только репетитор' });
     return;
   }
@@ -122,14 +124,23 @@ studentsRouter.post('/', requireAuth, async (req: AuthedRequest, res) => {
 });
 
 studentsRouter.get('/:id', requireAuth, async (req: AuthedRequest, res) => {
+  const studentId = String(req.params.id);
+  const isSelf = req.user?.role === 'STUDENT' && req.user.studentProfileId === studentId;
+  const tutorId = req.user?.role === 'TUTOR' ? req.user.tutorProfileId : undefined;
+  const isAuthorizedTutor = Boolean(tutorId && (await tutorHasStudentAccess(tutorId, studentId)));
+
+  if (!isSelf && !isAuthorizedTutor) {
+    res.status(403).json({ error: 'Нет доступа к карточке этого ученика' });
+    return;
+  }
+
   const thresholdOverride = req.query.threshold ? Number(req.query.threshold) : undefined;
   const requestedTopicId = typeof req.query.topicId === 'string' ? req.query.topicId : undefined;
-  const tutorId = req.user?.role === 'TUTOR' ? req.user.tutorProfileId : undefined;
 
   await expireOverdueRequests(tutorId);
 
   const student = await prisma.studentProfile.findUnique({
-    where: { id: String(req.params.id) },
+    where: { id: studentId },
     include: {
       user: { select: { fullName: true, email: true } },
       lessons: {
@@ -175,9 +186,12 @@ studentsRouter.get('/:id', requireAuth, async (req: AuthedRequest, res) => {
   });
 });
 
-studentsRouter.post('/:id/homeworks', requireAuth, async (req: AuthedRequest, res) => {
-  if (req.user?.role !== 'TUTOR') {
-    res.status(403).json({ error: 'Выдавать домашние задания может только репетитор' });
+studentsRouter.post('/:id/homeworks', requireAuth, requireRole('TUTOR'), async (req: AuthedRequest, res) => {
+  const tutorId = req.user?.tutorProfileId;
+  const studentId = String(req.params.id);
+
+  if (!tutorId || !(await tutorHasStudentAccess(tutorId, studentId))) {
+    res.status(403).json({ error: 'Нет доступа к выдаче ДЗ этому ученику' });
     return;
   }
 
@@ -193,17 +207,10 @@ studentsRouter.post('/:id/homeworks', requireAuth, async (req: AuthedRequest, re
     return;
   }
 
-  const studentId = String(req.params.id);
-  const student = await prisma.studentProfile.findUnique({ where: { id: studentId } });
-  if (!student) {
-    res.status(404).json({ error: 'Ученик не найден' });
-    return;
-  }
-
   let lessonId: string | null = parsed.data.lessonId ?? null;
   if (!lessonId) {
     const latestLesson = await prisma.lesson.findFirst({
-      where: { studentId },
+      where: { studentId, tutorId },
       orderBy: { startTime: 'desc' },
     });
     lessonId = latestLesson?.id ?? null;
@@ -224,45 +231,71 @@ studentsRouter.post('/:id/homeworks', requireAuth, async (req: AuthedRequest, re
   res.status(201).json(hw);
 });
 
-studentsRouter.post('/:id/topics/:topicId/review', requireAuth, async (req, res) => {
-  const schema = z.object({ scorePercent: z.number().min(0).max(100).default(88) });
-  const parsed = schema.safeParse(req.body ?? {});
-  const scorePercent = parsed.success ? parsed.data.scorePercent : 88;
+studentsRouter.post(
+  '/:id/topics/:topicId/review',
+  requireAuth,
+  requireRole('TUTOR'),
+  async (req: AuthedRequest, res) => {
+    const tutorId = req.user?.tutorProfileId;
+    const studentId = String(req.params.id);
 
-  const topic = await prisma.topicMastery.findFirst({
-    where: { id: String(req.params.topicId), studentId: String(req.params.id) },
-  });
+    if (!tutorId || !(await tutorHasStudentAccess(tutorId, studentId))) {
+      res.status(403).json({ error: 'Нет доступа к темам этого ученика' });
+      return;
+    }
 
-  if (!topic) {
-    res.status(404).json({ error: 'Тема не найдена' });
-    return;
-  }
+    const schema = z.object({ scorePercent: z.number().min(0).max(100).default(88) });
+    const parsed = schema.safeParse(req.body ?? {});
+    const scorePercent = parsed.success ? parsed.data.scorePercent : 88;
 
-  const nextStability = updateStabilityAfterReview(topic.stabilityDays, scorePercent);
-  const updated = await prisma.topicMastery.update({
-    where: { id: topic.id },
-    data: {
-      stabilityDays: nextStability,
-      lastReviewedAt: new Date(),
-      masteryScore: Math.round((topic.masteryScore + scorePercent) / 2),
-    },
-  });
+    const topic = await prisma.topicMastery.findFirst({
+      where: { id: String(req.params.topicId), studentId },
+    });
 
-  res.json(updated);
-});
+    if (!topic) {
+      res.status(404).json({ error: 'Тема не найдена' });
+      return;
+    }
 
-studentsRouter.patch('/:id/threshold', requireAuth, async (req, res) => {
-  const schema = z.object({ retentionThreshold: z.number().min(0.2).max(0.95) });
-  const parsed = schema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'Порог должен быть от 0.2 до 0.95' });
-    return;
-  }
+    const nextStability = updateStabilityAfterReview(topic.stabilityDays, scorePercent);
+    const updated = await prisma.topicMastery.update({
+      where: { id: topic.id },
+      data: {
+        stabilityDays: nextStability,
+        lastReviewedAt: new Date(),
+        masteryScore: Math.round((topic.masteryScore + scorePercent) / 2),
+      },
+    });
 
-  const updated = await prisma.studentProfile.update({
-    where: { id: String(req.params.id) },
-    data: { retentionThreshold: parsed.data.retentionThreshold },
-  });
+    res.json(updated);
+  },
+);
 
-  res.json({ retentionThreshold: updated.retentionThreshold });
-});
+studentsRouter.patch(
+  '/:id/threshold',
+  requireAuth,
+  requireRole('TUTOR'),
+  async (req: AuthedRequest, res) => {
+    const tutorId = req.user?.tutorProfileId;
+    const studentId = String(req.params.id);
+
+    if (!tutorId || !(await tutorHasStudentAccess(tutorId, studentId))) {
+      res.status(403).json({ error: 'Нет доступа к настройкам этого ученика' });
+      return;
+    }
+
+    const schema = z.object({ retentionThreshold: z.number().min(0.2).max(0.95) });
+    const parsed = schema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: 'Порог должен быть от 0.2 до 0.95' });
+      return;
+    }
+
+    const updated = await prisma.studentProfile.update({
+      where: { id: studentId },
+      data: { retentionThreshold: parsed.data.retentionThreshold },
+    });
+
+    res.json({ retentionThreshold: updated.retentionThreshold });
+  },
+);

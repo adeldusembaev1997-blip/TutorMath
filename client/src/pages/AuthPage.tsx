@@ -1,10 +1,8 @@
 import { useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { useRenderCounter } from '../hooks/useRenderCounter';
 
 export function AuthPage() {
-  useRenderCounter('AuthPage');
   const navigate = useNavigate();
   const { login, register, demoLogin } = useAuth();
 

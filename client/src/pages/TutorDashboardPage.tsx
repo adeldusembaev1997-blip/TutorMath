@@ -13,17 +13,16 @@ import {
   YAxis,
 } from 'recharts';
 import { AuthPromptCard } from '../components/AuthPromptCard';
+import { RoleMismatchCard } from '../components/RoleMismatchCard';
 import { ErrorState, LoadingState } from '../components/StateFeedback';
 import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
-import { useRenderCounter } from '../hooks/useRenderCounter';
 import { api } from '../services/api';
 import { formatCurrency, formatDateTime } from '../utils/format';
 
 export function TutorDashboardPage() {
-  useRenderCounter('TutorDashboardPage');
-  const { user, loading: authLoading, demoLogin } = useAuth();
+  const { user, loading: authLoading } = useAuth();
 
   const [alpha, setAlpha] = useState(0.4);
   const [rateMultiplier, setRateMultiplier] = useState(1.0);
@@ -49,27 +48,14 @@ export function TutorDashboardPage() {
   if (!user) return <AuthPromptCard preferredRole="TUTOR" title="Прогноз дохода репетитора" />;
   if (user.role !== 'TUTOR') {
     return (
-      <div className="mx-auto max-w-md rounded-2xl border border-[#1A1917] bg-white p-8 text-center shadow-[4px_4px_0px_#1A1917]">
-        <h2 className="font-display text-base font-semibold text-[#1A1917]">Вы вошли как ученик</h2>
-        <p className="mt-1.5 text-sm text-[#6E6960]">
-          Аналитика дохода доступна репетитору. Переключитесь в демо-режим репетитора.
-        </p>
-        <div className="mt-5 flex flex-col gap-2">
-          <button
-            type="button"
-            onClick={() => demoLogin('TUTOR')}
-            className="rounded-full bg-[#2554E8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#1D44C4]"
-          >
-            Переключиться на репетитора
-          </button>
-          <Link
-            to="/student/cabinet"
-            className="rounded-full border border-[#D8D2C5] px-4 py-2 text-sm font-medium text-[#1A1917] hover:border-[#1A1917]"
-          >
-            В кабинет ученика
-          </Link>
-        </div>
-      </div>
+      <RoleMismatchCard
+        expectedRole="TUTOR"
+        title="Вы вошли как ученик"
+        description="Аналитика дохода доступна репетитору. Переключитесь в демо-режим репетитора."
+        switchLabel="Переключиться на репетитора"
+        altTo="/student/cabinet"
+        altLabel="В кабинет ученика"
+      />
     );
   }
   if (loading) return <LoadingState label="Строим прогноз выручки (МНК + EMA)..." />;

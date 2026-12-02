@@ -4,12 +4,10 @@ import { Link } from 'react-router-dom';
 import { EmptyState, ErrorState, LoadingState } from '../components/StateFeedback';
 import { useAsync } from '../hooks/useAsync';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
-import { useRenderCounter } from '../hooks/useRenderCounter';
 import { api } from '../services/api';
 import { formatCurrency } from '../utils/format';
 
 export function TutorsCatalogPage() {
-  useRenderCounter('TutorsCatalogPage');
   const [query, setQuery] = useState('');
   const [subjectFilter, setSubjectFilter] = useState('');
 

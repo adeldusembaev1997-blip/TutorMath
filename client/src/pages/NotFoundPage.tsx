@@ -1,9 +1,7 @@
 import { Link } from 'react-router-dom';
 import { EmptyGeoIllustration } from '../components/GeoShapes';
-import { useRenderCounter } from '../hooks/useRenderCounter';
 
 export function NotFoundPage() {
-  useRenderCounter('NotFoundPage');
   return (
     <div className="flex flex-col items-center justify-center rounded-3xl border border-[#1A1917] bg-white py-20 text-center shadow-[5px_5px_0px_#1A1917]">
       <EmptyGeoIllustration />

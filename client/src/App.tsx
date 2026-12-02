@@ -2,7 +2,7 @@ import { lazy, Suspense } from 'react';
 import { BrowserRouter, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
 import { LoadingState } from './components/StateFeedback';
-import { AuthProvider } from './hooks/useAuth';
+import { AuthProvider } from './components/AuthProvider';
 import { HomePage } from './pages/HomePage';
 
 const TutorsCatalogPage = lazy(() =>

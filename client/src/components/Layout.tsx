@@ -11,7 +11,6 @@ import {
 import { useState } from 'react';
 import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
-import { useRenderCounter } from '../hooks/useRenderCounter';
 import { BackgroundGeoLayer, GeoLogoMark } from './GeoShapes';
 
 const guestLinks = [
@@ -33,7 +32,6 @@ const studentLinks = [
 ];
 
 export function Layout() {
-  useRenderCounter('Layout');
   const { user, demoLogin, logout } = useAuth();
   const navigate = useNavigate();
   const [switching, setSwitching] = useState(false);

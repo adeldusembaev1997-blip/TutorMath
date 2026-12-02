@@ -16,12 +16,10 @@ import { EmptyState, ErrorState, LoadingState } from '../components/StateFeedbac
 import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
-import { useRenderCounter } from '../hooks/useRenderCounter';
 import { api } from '../services/api';
-import { formatCurrency, formatDateTime, formatShortDate } from '../utils/format';
+import { BILLING_STATUS_META, formatCurrency, formatDateTime, formatShortDate, LESSON_STATUS_META } from '../utils/format';
 
 export function StudentDetailPage() {
-  useRenderCounter('StudentDetailPage');
   const { id = '' } = useParams();
   const { user, loading: authLoading } = useAuth();
 
@@ -388,12 +386,8 @@ export function StudentDetailPage() {
                     <span className="font-mono font-bold tabular-nums">{formatCurrency(l.price)}</span>
                     <span className="rounded-full border border-[#E4DFD4] bg-white px-2.5 py-0.5 text-[11px] font-semibold">
                       {l.status === 'COMPLETED'
-                        ? l.billingStatus === 'PAID'
-                          ? 'Проведён · Оплачен'
-                          : l.billingStatus === 'PAYMENT_REPORTED'
-                            ? 'Проведён · На сверке'
-                            : 'Проведён · В корзине'
-                        : l.status}
+                        ? `Проведён · ${(BILLING_STATUS_META[l.billingStatus] ?? BILLING_STATUS_META.NOT_REQUIRED).label}`
+                        : (LESSON_STATUS_META[l.status]?.label ?? l.status)}
                     </span>
                   </div>
                 </div>

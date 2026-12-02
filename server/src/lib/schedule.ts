@@ -105,6 +105,18 @@ export function getTutorLocalInfo(date: Date): {
   };
 }
 
+export function getMskWeekMonday(date: Date): { key: string; minDate: number } {
+  const shifted = new Date(date.getTime() + TUTOR_UTC_OFFSET_MS);
+  const day = shifted.getUTCDay() || 7;
+  const monday = new Date(shifted);
+  monday.setUTCDate(shifted.getUTCDate() - day + 1);
+  monday.setUTCHours(0, 0, 0, 0);
+  return {
+    key: monday.toISOString().slice(5, 10),
+    minDate: monday.getTime(),
+  };
+}
+
 export function getWeekdayForDateStr(dateStr: string): WeekdayKey {
   const d = new Date(`${dateStr}T12:00:00+03:00`);
   return getTutorLocalInfo(d).weekday;
