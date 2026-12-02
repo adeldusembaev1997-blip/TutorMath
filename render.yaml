@@ -4,8 +4,8 @@ services:
     env: node
     plan: free
     rootDir: server
-    buildCommand: npm ci && npx prisma generate && npm run build
-    startCommand: npx prisma db push --skip-generate && npx tsx prisma/seed.ts --if-empty && npm start
+    buildCommand: npm ci --include=dev && npx prisma generate && npm run build
+    startCommand: ./node_modules/.bin/prisma db push --skip-generate && ./node_modules/.bin/tsx prisma/seed.ts --if-empty && npm start
     envVars:
       - key: NODE_ENV
         value: production
