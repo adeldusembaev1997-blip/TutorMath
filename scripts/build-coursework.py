@@ -27,7 +27,10 @@ def estimate_pages_for_elements(doc, start_after_text='СОДЕРЖАНИЕ'):
     for child in body:
         tag = child.tag.split('}')[-1]
         if tag == 'p':
-            texts = [t.text or '' for t in child.findall('.//' + qn('w:t'))]
+            m_ns = 'http://schemas.openxmlformats.org/officeDocument/2006/math'
+            texts = [t.text or '' for t in child.findall('.//' + qn('w:t'))] + [
+                t.text or '' for t in child.findall(f'.//{{{m_ns}}}t')
+            ]
             full_text = ''.join(texts).strip()
             has_br = bool(child.findall('.//' + qn('w:br')))
             has_pic = bool(child.findall('.//' + qn('w:drawing')))
@@ -70,7 +73,7 @@ def estimate_pages_for_elements(doc, start_after_text='СОДЕРЖАНИЕ'):
             cell_texts = [''.join(t.text or '' for t in r.findall('.//' + qn('w:t'))) for r in rows]
             if len(rows) == 1 and len(rows[0].findall('.//' + qn('w:tc'))) == 2:
                 # Formula row
-                cur_page += 0.075
+                cur_page += 0.11
             else:
                 # Code block or GOST data table
                 total_tbl_lines = 0
@@ -89,7 +92,7 @@ def estimate_pages_for_elements(doc, start_after_text='СОДЕРЖАНИЕ'):
     }
 
 
-def build():
+def build(out_path=OUT_PATH):
     # Pass 1: build body to measure estimated page positions
     doc1 = configure_document()
     add_title_page(doc1)
@@ -113,10 +116,17 @@ def build():
     write_intro_and_ch1(doc2, lambda *a, **k: None)
     write_ch2_ch3_and_tail(doc2, lambda *a, **k: None)
 
-    OUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    doc2.save(str(OUT_PATH))
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        doc2.save(str(out_path))
+    except PermissionError:
+        fallback = out_path.with_name(out_path.stem + '_latex' + out_path.suffix)
+        print(f'Warning: {out_path.name} is locked (open in Word); saving to {fallback.name}')
+        doc2.save(str(fallback))
+        out_path = fallback
 
-    print(f'Saved: {OUT_PATH}')
+    print(f'Saved: {out_path}')
     print(f'Estimated pages: ~{stats["total_pages"]} (Title + TOC + {stats["total_pages"] - 2} body pages)')
     print(f'Text chars (excluding tables): {stats["chars"]}, words: {stats["words"]}')
     print(f'Figures: {stats["images"]}, Tables/Formulas/Listings: {stats["tables"]}')
@@ -126,4 +136,5 @@ def build():
 
 
 if __name__ == '__main__':
-    build()
+    target = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT_PATH
+    build(target)
