@@ -4,6 +4,8 @@ from coursework_docx_lib import (
     add_figure,
     add_formula,
     add_gost_table,
+    add_knitu_assignment_page,
+    add_knitu_normcontrol_page,
     add_major_heading,
     add_sub_heading,
 )
@@ -98,6 +100,13 @@ def write_intro_and_ch1(doc, track):
         'математических моделей на демонстрационных данных, оптимизации клиентского бандла и тестированию '
         'безопасности.'
     )
+
+    # ==================== ЗАДАНИЕ И ЛИСТ НОРМОКОНТРОЛЕРА (КНИТУ) ====================
+    add_knitu_assignment_page(doc, page_break=True)
+    track('ЗАДАНИЕ', 1, 'assignment')
+
+    add_knitu_normcontrol_page(doc, page_break=True)
+    track('ЛИСТ НОРМОКОНТРОЛЕРА', 1, 'normcontrol')
 
     # ==================== ГЛАВА 1 ====================
     add_major_heading(doc, 'ГЛАВА 1. АНАЛИЗ ПРЕДМЕТНОЙ ОБЛАСТИ, КОНКУРЕНТОВ И ТЕОРЕТИЧЕСКИХ ОСНОВ', page_break=True)

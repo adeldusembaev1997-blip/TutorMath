@@ -6,11 +6,18 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from docx.oxml.ns import qn
-from coursework_docx_lib import configure_document, add_title_page, add_toc_page
+from coursework_docx_lib import (
+    add_knitu_assignment_page,
+    add_knitu_normcontrol_page,
+    add_title_page,
+    add_toc_page,
+    configure_document,
+)
 from coursework_part1 import write_intro_and_ch1
 from coursework_part2 import write_ch2_ch3_and_tail
 
 OUT_PATH = Path(__file__).resolve().parent.parent / 'docs' / 'Курсовая_работа_TutorMath_CRM.docx'
+FRONT_OUT_PATH = Path(__file__).resolve().parent.parent / 'docs' / 'Титульный_лист_Задание_Нормоконтроль_КНИТУ.docx'
 
 
 def estimate_pages_for_elements(doc, start_after_text='СОДЕРЖАНИЕ'):
@@ -135,6 +142,19 @@ def build(out_path=OUT_PATH):
             print(f'  {"  " * (lvl - 1)}{t} .... {pg}')
 
 
+def build_front_sheets(out_path=FRONT_OUT_PATH):
+    """Build standalone 3-page printable packet: Title Page + Assignment + Normcontrol."""
+    doc = configure_document(numbered=False)
+    add_title_page(doc)
+    add_knitu_assignment_page(doc, page_break=True)
+    add_knitu_normcontrol_page(doc, page_break=True)
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    doc.save(str(out_path))
+    print(f'Saved printable sheets: {out_path}')
+
+
 if __name__ == '__main__':
     target = Path(sys.argv[1]) if len(sys.argv) > 1 else OUT_PATH
+    build_front_sheets()
     build(target)

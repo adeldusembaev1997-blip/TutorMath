@@ -118,7 +118,7 @@ def set_run_font(run, name='Times New Roman', size_pt=14, bold=False, italic=Fal
     rFonts.set(qn('w:cs'), name)
 
 
-def configure_document():
+def configure_document(numbered=True):
     doc = Document()
     sec = doc.sections[0]
     sec.page_width = Cm(21.0)
@@ -129,32 +129,33 @@ def configure_document():
     sec.bottom_margin = Cm(2.0)
     sec.different_first_page_header_footer = True
 
-    # Bottom center page numbering starting from page 2
-    footer = sec.footer
-    fp = footer.paragraphs[0]
-    fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
-    fp.paragraph_format.space_before = Pt(0)
-    fp.paragraph_format.space_after = Pt(0)
+    if numbered:
+        # Bottom center page numbering starting from page 2
+        footer = sec.footer
+        fp = footer.paragraphs[0]
+        fp.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        fp.paragraph_format.space_before = Pt(0)
+        fp.paragraph_format.space_after = Pt(0)
 
-    r_begin = fp.add_run()
-    fld1 = parse_xml(f'<w:fldChar {nsdecls("w")} w:fldCharType="begin"/>')
-    r_begin._element.append(fld1)
+        r_begin = fp.add_run()
+        fld1 = parse_xml(f'<w:fldChar {nsdecls("w")} w:fldCharType="begin"/>')
+        r_begin._element.append(fld1)
 
-    r_instr = fp.add_run()
-    set_run_font(r_instr, size_pt=12)
-    instr = parse_xml(f'<w:instrText {nsdecls("w")} xml:space="preserve"> PAGE </w:instrText>')
-    r_instr._element.append(instr)
+        r_instr = fp.add_run()
+        set_run_font(r_instr, size_pt=12)
+        instr = parse_xml(f'<w:instrText {nsdecls("w")} xml:space="preserve"> PAGE </w:instrText>')
+        r_instr._element.append(instr)
 
-    r_sep = fp.add_run()
-    fld2 = parse_xml(f'<w:fldChar {nsdecls("w")} w:fldCharType="separate"/>')
-    r_sep._element.append(fld2)
+        r_sep = fp.add_run()
+        fld2 = parse_xml(f'<w:fldChar {nsdecls("w")} w:fldCharType="separate"/>')
+        r_sep._element.append(fld2)
 
-    r_val = fp.add_run('2')
-    set_run_font(r_val, size_pt=12)
+        r_val = fp.add_run('2')
+        set_run_font(r_val, size_pt=12)
 
-    r_end = fp.add_run()
-    fld3 = parse_xml(f'<w:fldChar {nsdecls("w")} w:fldCharType="end"/>')
-    r_end._element.append(fld3)
+        r_end = fp.add_run()
+        fld3 = parse_xml(f'<w:fldChar {nsdecls("w")} w:fldCharType="end"/>')
+        r_end._element.append(fld3)
 
     normal = doc.styles['Normal']
     normal.font.name = 'Times New Roman'
@@ -418,67 +419,288 @@ def add_code_block(doc, title, code_text):
     set_run_font(r, name='Courier New', size_pt=9.5)
 
 
-def add_title_page(doc):
-    def centered(text, size=14, bold=False, after=0):
-        p = doc.add_paragraph()
-        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
-        p.paragraph_format.first_line_indent = Cm(0)
-        p.paragraph_format.line_spacing = 1.2
-        p.paragraph_format.space_before = Pt(0)
-        p.paragraph_format.space_after = Pt(after)
-        r = p.add_run(text)
-        set_run_font(r, size_pt=size, bold=bold)
-        return p
+COURSEWORK_META = {
+    'department_full': 'Интеллектуальных систем и управления информационными ресурсами',
+    'department_short': 'ИСУИР',
+    'direction': '02.03.03',
+    'profile': 'информационные системы и базы данных',
+    'group': '[укажите группу]',
+    'work_type_title': 'КУРСОВАЯ РАБОТА',
+    'discipline': 'Разработка пользовательского интерфейса',
+    'theme': 'Разработка веб-приложения для управления деятельностью репетитора',
+    'student_full_nom': 'Дусембаев Адель Каирбекович',
+    'student_full_dat': 'Дусембаеву Аделю Каирбековичу',
+    'student_short': 'Дусембаев А. К.',
+    'student_gen_short': 'А. К. Дусембаева',
+    'supervisor_role': '[должность, уч. ст.]',
+    'supervisor_short': 'Бахтеев С. А.',
+    'normcontrol_full': '[должность, уч. ст., Ф.И.О.]',
+    'normcontrol_short': '[Ф.И.О. нормоконтролера]',
+    'city': 'Казань',
+    'year': '2026',
+}
 
-    centered('МИНИСТЕРСТВО НАУКИ И ВЫСШЕГО ОБРАЗОВАНИЯ', bold=True)
-    centered('РОССИЙСКОЙ ФЕДЕРАЦИИ', bold=True, after=6)
-    centered('[ПОЛНОЕ НАИМЕНОВАНИЕ УЧЕБНОГО ЗАВЕДЕНИЯ]')
-    centered('[ФАКУЛЬТЕТ / ИНСТИТУТ]')
-    centered('[КАФЕДРА]', after=48)
 
-    centered('КУРСОВАЯ РАБОТА', size=16, bold=True, after=8)
-    centered('по дисциплине «Разработка программных интерфейсов»', after=8)
-    centered('на тему:', after=6)
-    centered('«Разработка fullstack веб-приложения для управления деятельностью', size=14, bold=True, after=0)
-    centered('частного репетитора и взаимодействия с учениками с элементами', size=14, bold=True, after=0)
-    centered('математического моделирования («TutorMath CRM»)»', size=14, bold=True, after=48)
-
-    # Right-aligned signature block via borderless 2-col table
-    tbl = doc.add_table(rows=1, cols=2)
-    tbl.autofit = False
+def _strip_table_borders(tbl):
     tbl._tbl.tblPr.append(parse_xml(
         f'<w:tblBorders {nsdecls("w")}>'
         '<w:top w:val="none"/><w:left w:val="none"/><w:bottom w:val="none"/>'
         '<w:right w:val="none"/><w:insideH w:val="none"/><w:insideV w:val="none"/>'
         '</w:tblBorders>'
     ))
-    c_left, c_right = tbl.rows[0].cells
-    c_left.width = Cm(8.5)
-    c_right.width = Cm(8.0)
 
-    def add_sig_line(text, first=False, after=0):
-        p = c_right.paragraphs[0] if first else c_right.add_paragraph()
-        p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+
+def _add_p_segments(doc, segments, align=WD_ALIGN_PARAGRAPH.LEFT, size_pt=13, line_spacing=1.2, after=2, before=0, indent_cm=0):
+    p = doc.add_paragraph()
+    p.alignment = align
+    pf = p.paragraph_format
+    pf.first_line_indent = Cm(indent_cm)
+    pf.line_spacing = line_spacing
+    pf.space_before = Pt(before)
+    pf.space_after = Pt(after)
+    for txt, b, u in segments:
+        r = p.add_run(txt)
+        r.underline = u
+        set_run_font(r, size_pt=size_pt, bold=b)
+    return p
+
+
+def add_title_page(doc, meta=COURSEWORK_META):
+    logo_path = FIG_DIR / 'knitu_logo.jpg'
+    if logo_path.exists():
+        p_logo = doc.add_paragraph()
+        p_logo.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p_logo.paragraph_format.first_line_indent = Cm(0)
+        p_logo.paragraph_format.space_before = Pt(0)
+        p_logo.paragraph_format.space_after = Pt(3)
+        p_logo.add_run().add_picture(str(logo_path), width=Cm(1.25))
+
+    def hdr_line(text, bold=False, after=0, size=13):
+        return _add_p_segments(doc, [(text, bold, False)], align=WD_ALIGN_PARAGRAPH.CENTER, size_pt=size, line_spacing=1.12, after=after)
+
+    hdr_line('МИНОБРНАУКИ РОССИИ', bold=False)
+    hdr_line('федеральное государственное бюджетное')
+    hdr_line('образовательное учреждение высшего образования')
+    hdr_line('«Казанский национальный исследовательский')
+    hdr_line('технологический университет»')
+    hdr_line('(ФГБОУ ВО «КНИТУ»)', after=12)
+
+    _add_p_segments(doc, [('Кафедра ', False, False), (meta['department_full'], False, True)], size_pt=13, line_spacing=1.15, after=3)
+    _add_p_segments(doc, [('Направление (специальность) ', False, False), (meta['direction'], False, True)], size_pt=13, line_spacing=1.15, after=3)
+    _add_p_segments(doc, [('Направленность (профиль, специализации) ', False, False), (meta['profile'], False, True)], size_pt=13, line_spacing=1.15, after=3)
+    _add_p_segments(doc, [('Группа ', False, False), (meta['group'], False, True)], size_pt=13, line_spacing=1.15, after=18)
+
+    hdr_line(meta['work_type_title'], bold=True, size=15, after=4)
+    hdr_line(f'по дисциплине «{meta["discipline"]}»', size=14, after=4)
+    _add_p_segments(
+        doc,
+        [('на тему «', False, False), (meta['theme'], True, True), ('»', False, False)],
+        align=WD_ALIGN_PARAGRAPH.CENTER,
+        size_pt=14,
+        line_spacing=1.2,
+        after=22,
+    )
+
+    # 3-column signature table: role | date/signature line | full name
+    tbl = doc.add_table(rows=6, cols=3)
+    tbl.autofit = False
+    _strip_table_borders(tbl)
+    col_w = [Cm(3.7), Cm(4.8), Cm(8.0)]
+    sig_rows = [
+        ('Исполнитель', '____________________', meta['student_short'], False),
+        ('', '(дата, подпись)', '(Ф.И.О.)', True),
+        ('Руководитель', '____________________', f'{meta["supervisor_role"]} {meta["supervisor_short"]}', False),
+        ('', '(дата, подпись)', 'должность (Ф.И.О.)', True),
+        ('Нормоконтролер', '____________________', meta['normcontrol_full'], False),
+        ('', '(дата, подпись)', 'должность (Ф.И.О.)', True),
+    ]
+    for r_i, (c0_txt, c1_txt, c2_txt, is_cap) in enumerate(sig_rows):
+        row = tbl.rows[r_i]
+        row._tr.get_or_add_trPr().append(parse_xml(f'<w:cantSplit {nsdecls("w")}/>'))
+        vals = [c0_txt, c1_txt, c2_txt]
+        for c_i, val in enumerate(vals):
+            cell = row.cells[c_i]
+            cell.width = col_w[c_i]
+            p = cell.paragraphs[0]
+            p.alignment = WD_ALIGN_PARAGRAPH.LEFT if c_i == 0 else WD_ALIGN_PARAGRAPH.CENTER
+            p.paragraph_format.first_line_indent = Cm(0)
+            p.paragraph_format.line_spacing = 1.05
+            p.paragraph_format.space_before = Pt(4 if not is_cap else 0)
+            p.paragraph_format.space_after = Pt(0 if not is_cap else 6)
+            r = p.add_run(val)
+            if not is_cap and c_i == 2:
+                r.underline = True
+            set_run_font(r, size_pt=10 if is_cap else 13, bold=False)
+
+    _add_p_segments(doc, [('Работа (проект) защищена с оценкой ________________________', False, False)], size_pt=13, line_spacing=1.2, before=14, after=6)
+    _add_p_segments(doc, [('Руководитель __________________________________________', False, False)], size_pt=13, line_spacing=1.1, after=0)
+    _add_p_segments(doc, [('(дата, подпись)', False, False)], align=WD_ALIGN_PARAGRAPH.CENTER, size_pt=10, line_spacing=1.05, after=20)
+    _add_p_segments(
+        doc,
+        [(f'{meta["city"]}, ', False, False), (meta['year'], False, True), (' г.', False, False)],
+        align=WD_ALIGN_PARAGRAPH.CENTER,
+        size_pt=13,
+        line_spacing=1.1,
+        after=0,
+    )
+
+
+def add_knitu_assignment_page(doc, meta=COURSEWORK_META, page_break=True):
+    add_major_heading(doc, 'З А Д А Н И Е', page_break=page_break)
+
+    _add_p_segments(
+        doc,
+        [(f'на курсовую работу (проект) студенту кафедры {meta["department_short"]} ', False, False),
+         (meta['student_full_dat'], False, True)],
+        size_pt=13.5, line_spacing=1.25, after=6,
+    )
+    _add_p_segments(
+        doc,
+        [('Тема работы (проекта): ', False, False), (meta['theme'], False, True)],
+        size_pt=13.5, line_spacing=1.25, after=8,
+    )
+    _add_p_segments(
+        doc,
+        [('Исходные данные к проекту: ', False, False),
+         ('Предметная область индивидуального репетиторства, требования к пользовательскому интерфейсу '
+          '(SPA React, TypeScript), серверному API (Node.js, Express) и базе данных (SQLite, Prisma ORM).', False, True)],
+        size_pt=13.5, line_spacing=1.25, after=8,
+    )
+    _add_p_segments(
+        doc,
+        [('Содержание расчетно-пояснительной записки (включая перечень подлежащих разработке вопросов, '
+          'включая вопросы стандартизации и контроля качества): ', False, False),
+         ('АНАЛИЗ ПРЕДМЕТНОЙ ОБЛАСТИ И КОНКУРЕНТОВ, ПРОЕКТИРОВАНИЕ ПОЛЬЗОВАТЕЛЬСКОГО ИНТЕРФЕЙСА И АРХИТЕКТУРЫ, '
+          'РЕАЛИЗАЦИЯ СЦЕНАРИЕВ ЗАЯВОК И СБП-КОРЗИНЫ, ИНТЕГРАЦИЯ МАТЕМАТИЧЕСКИХ МОДЕЛЕЙ (МНК+EMA, ЭББИНГАУЗ, '
+          'СКОРИНГ СЛОТОВ), ПРОВЕРКА БЕЗОПАСНОСТИ (RBAC) И ОПТИМИЗАЦИЯ СБОРКИ, DOCKER И CI/CD.', False, True)],
+        size_pt=13.5, line_spacing=1.25, after=8,
+    )
+    _add_p_segments(
+        doc,
+        [('Перечень графического материала (схемной документации): ', False, False),
+         ('Схемы клиент-серверной архитектуры и бизнес-процессов, графики математических моделей и динамики '
+          'оптимизации сборки, презентационный материал.', False, True)],
+        size_pt=13.5, line_spacing=1.25, after=8,
+    )
+    _add_p_segments(
+        doc,
+        [('Консультанты по проекту (с указанием относящихся к ним разделов): ', False, False)],
+        size_pt=13.5, line_spacing=1.25, after=4,
+    )
+    _add_p_segments(doc, [('____________________________________________________________________', False, False)], size_pt=13.5, line_spacing=1.2, after=4)
+    _add_p_segments(doc, [('____________________________________________________________________', False, False)], size_pt=13.5, line_spacing=1.2, after=22)
+
+    _add_p_segments(
+        doc,
+        [(f'Дата выдачи задания «_____» ___________________ {meta["year"]} г.', False, False)],
+        size_pt=13.5, line_spacing=1.25, after=12,
+    )
+    _add_p_segments(
+        doc,
+        [('Руководитель проекта _____________________ (', False, False),
+         (meta['supervisor_short'], False, True),
+         (')', False, False)],
+        size_pt=13.5, line_spacing=1.25, after=0,
+    )
+
+
+def add_knitu_normcontrol_page(doc, meta=COURSEWORK_META, page_break=True):
+    add_major_heading(doc, 'ЛИСТ НОРМОКОНТРОЛЕРА', page_break=page_break)
+
+    clauses = [
+        '1. Лист является обязательным приложением к пояснительной записке дипломного (курсового) проекта.',
+        '2. Нормоконтролер имеет право возвращать документацию без рассмотрения в случаях:',
+        '– нарушения установленной комплектности,',
+        '– отсутствия обязательных подписей,',
+        '– нечеткого выполнения текстового и графического материала.',
+        '3. Устранение ошибок, указанных нормоконтролером, обязательно.',
+    ]
+    for idx, cl in enumerate(clauses):
+        indent = 0.6 if cl.startswith('–') else 0
+        after = 8 if idx == len(clauses) - 1 else 2
+        _add_p_segments(doc, [(cl, False, False)], size_pt=13.5, line_spacing=1.2, after=after, indent_cm=indent)
+
+    _add_p_segments(doc, [('П е р е ч е н ь', False, False)], align=WD_ALIGN_PARAGRAPH.CENTER, size_pt=13.5, line_spacing=1.15, after=2)
+    _add_p_segments(
+        doc,
+        [('замечаний и предложений нормоконтролера по дипломному (курсовому) проекту, студента', False, False)],
+        align=WD_ALIGN_PARAGRAPH.CENTER, size_pt=13.5, line_spacing=1.15, after=4,
+    )
+    _add_p_segments(
+        doc,
+        [(f'  {meta["group"]}   {meta["student_gen_short"]}  ', False, True)],
+        align=WD_ALIGN_PARAGRAPH.CENTER, size_pt=13.5, line_spacing=1.15, after=0,
+    )
+    _add_p_segments(
+        doc,
+        [('(группа, инициалы, фамилия)', False, False)],
+        align=WD_ALIGN_PARAGRAPH.CENTER, size_pt=10, line_spacing=1.1, after=8,
+    )
+
+    tbl = doc.add_table(rows=2, cols=3)
+    tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
+    tbl.autofit = False
+    tbl._tbl.tblPr.append(parse_xml(
+        f'<w:tblBorders {nsdecls("w")}>'
+        '<w:top w:val="single" w:sz="6" w:space="0" w:color="000000"/>'
+        '<w:left w:val="single" w:sz="6" w:space="0" w:color="000000"/>'
+        '<w:bottom w:val="single" w:sz="6" w:space="0" w:color="000000"/>'
+        '<w:right w:val="single" w:sz="6" w:space="0" w:color="000000"/>'
+        '<w:insideH w:val="single" w:sz="6" w:space="0" w:color="000000"/>'
+        '<w:insideV w:val="single" w:sz="6" w:space="0" w:color="000000"/>'
+        '</w:tblBorders>'
+    ))
+    widths = [Cm(3.0), Cm(3.75), Cm(9.75)]
+    hdrs = [
+        'Лист\n(страница)',
+        'Условное\nобозначение\n(код ошибок)',
+        'Содержание замечаний и предложений\nсо ссылкой на нормативный документ,\nстандарт или типовую документацию',
+    ]
+    tbl.rows[0].height = Cm(1.9)
+    tbl.rows[1].height = Cm(5.8)
+    for c_i, txt in enumerate(hdrs):
+        cell = tbl.rows[0].cells[c_i]
+        cell.width = widths[c_i]
+        cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
+        p = cell.paragraphs[0]
+        p.alignment = WD_ALIGN_PARAGRAPH.CENTER
         p.paragraph_format.first_line_indent = Cm(0)
-        p.paragraph_format.line_spacing = 1.25
-        p.paragraph_format.space_before = Pt(0)
-        p.paragraph_format.space_after = Pt(after)
-        r = p.add_run(text)
-        set_run_font(r, size_pt=14, bold=False)
+        p.paragraph_format.line_spacing = 1.1
+        r = p.add_run(txt)
+        set_run_font(r, size_pt=11, bold=False)
 
-    add_sig_line('Выполнил:', first=True)
-    add_sig_line('студент группы [ГРУППА]')
-    add_sig_line('[ФАМИЛИЯ ИМЯ ОТЧЕСТВО]', after=10)
-    add_sig_line('Руководитель:')
-    add_sig_line('[УЧЕНАЯ СТЕПЕНЬ, ЗВАНИЕ]')
-    add_sig_line('[ФАМИЛИЯ ИМЯ ОТЧЕСТВО]')
+        c_empty = tbl.rows[1].cells[c_i]
+        c_empty.width = widths[c_i]
+        c_empty.paragraphs[0].paragraph_format.first_line_indent = Cm(0)
 
-    for _ in range(7):
-        p = doc.add_paragraph()
-        p.paragraph_format.space_before = Pt(0)
-        p.paragraph_format.space_after = Pt(6)
+    _add_p_segments(
+        doc,
+        [(f'Дата «____» _______________ {meta["year"]} г.', False, False)],
+        size_pt=13.5, line_spacing=1.2, before=14, after=8,
+    )
 
-    centered('[ГОРОД] — 2026', size=14, bold=False, after=0)
+    sig_tbl = doc.add_table(rows=2, cols=3)
+    sig_tbl.autofit = False
+    _strip_table_borders(sig_tbl)
+    sw = [Cm(4.0), Cm(4.8), Cm(7.7)]
+    s_rows = [
+        ('Нормоконтролер', '____________________', f'({meta["normcontrol_short"]})'),
+        ('', '(подпись)', '(инициалы, фамилия)'),
+    ]
+    for r_i, vals in enumerate(s_rows):
+        for c_i, val in enumerate(vals):
+            cell = sig_tbl.rows[r_i].cells[c_i]
+            cell.width = sw[c_i]
+            p = cell.paragraphs[0]
+            p.alignment = WD_ALIGN_PARAGRAPH.LEFT if c_i == 0 else WD_ALIGN_PARAGRAPH.CENTER
+            p.paragraph_format.first_line_indent = Cm(0)
+            p.paragraph_format.line_spacing = 1.05
+            p.paragraph_format.space_before = Pt(0)
+            p.paragraph_format.space_after = Pt(0)
+            r = p.add_run(val)
+            if r_i == 0 and c_i == 2:
+                r.underline = True
+            set_run_font(r, size_pt=10 if r_i == 1 else 13.5, bold=False)
 
 
 def add_toc_page(doc, toc_entries):
