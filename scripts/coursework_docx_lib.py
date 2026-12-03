@@ -329,12 +329,9 @@ def add_title_page(doc):
     centered('КУРСОВАЯ РАБОТА', size=16, bold=True, after=8)
     centered('по дисциплине «Разработка программных интерфейсов»', after=8)
     centered('на тему:', after=6)
-    centered(
-        '«Разработка fullstack веб-приложения для управления деятельностью\n'
-        'частного репетитора и взаимодействия с учениками с элементами\n'
-        'математического моделирования («TutorMath CRM»)»',
-        size=14, bold=True, after=48
-    )
+    centered('«Разработка fullstack веб-приложения для управления деятельностью', size=14, bold=True, after=0)
+    centered('частного репетитора и взаимодействия с учениками с элементами', size=14, bold=True, after=0)
+    centered('математического моделирования («TutorMath CRM»)»', size=14, bold=True, after=48)
 
     # Right-aligned signature block via borderless 2-col table
     tbl = doc.add_table(rows=1, cols=2)
@@ -348,21 +345,23 @@ def add_title_page(doc):
     c_left, c_right = tbl.rows[0].cells
     c_left.width = Cm(8.5)
     c_right.width = Cm(8.0)
-    pr = c_right.paragraphs[0]
-    pr.alignment = WD_ALIGN_PARAGRAPH.LEFT
-    pr.paragraph_format.first_line_indent = Cm(0)
-    pr.paragraph_format.line_spacing = 1.25
-    lines = [
-        ('Выполнил:\n', False),
-        ('студент группы [ГРУППА]\n', False),
-        ('[ФАМИЛИЯ ИМЯ ОТЧЕСТВО]\n\n', False),
-        ('Руководитель:\n', False),
-        ('[УЧЕНАЯ СТЕПЕНЬ, ЗВАНИЕ]\n', False),
-        ('[ФАМИЛИЯ ИМЯ ОТЧЕСТВО]', False),
-    ]
-    for txt, b in lines:
-        r = pr.add_run(txt)
-        set_run_font(r, size_pt=14, bold=b)
+
+    def add_sig_line(text, first=False, after=0):
+        p = c_right.paragraphs[0] if first else c_right.add_paragraph()
+        p.alignment = WD_ALIGN_PARAGRAPH.LEFT
+        p.paragraph_format.first_line_indent = Cm(0)
+        p.paragraph_format.line_spacing = 1.25
+        p.paragraph_format.space_before = Pt(0)
+        p.paragraph_format.space_after = Pt(after)
+        r = p.add_run(text)
+        set_run_font(r, size_pt=14, bold=False)
+
+    add_sig_line('Выполнил:', first=True)
+    add_sig_line('студент группы [ГРУППА]')
+    add_sig_line('[ФАМИЛИЯ ИМЯ ОТЧЕСТВО]', after=10)
+    add_sig_line('Руководитель:')
+    add_sig_line('[УЧЕНАЯ СТЕПЕНЬ, ЗВАНИЕ]')
+    add_sig_line('[ФАМИЛИЯ ИМЯ ОТЧЕСТВО]')
 
     for _ in range(7):
         p = doc.add_paragraph()
