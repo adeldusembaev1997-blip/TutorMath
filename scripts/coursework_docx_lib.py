@@ -502,7 +502,10 @@ def add_title_page(doc, meta=COURSEWORK_META):
     tbl = doc.add_table(rows=6, cols=3)
     tbl.autofit = False
     _strip_table_borders(tbl)
+    tbl._tbl.tblPr.append(parse_xml(f'<w:tblLayout {nsdecls("w")} w:type="fixed"/>'))
     col_w = [Cm(3.7), Cm(4.8), Cm(8.0)]
+    for c_i, w_cm in enumerate(col_w):
+        tbl.columns[c_i].width = w_cm
     sup_val = f'__________, {meta["supervisor_short"]}'
     norm_val = meta['normcontrol_short'] or '__________________________'
     sig_rows = [
@@ -597,7 +600,10 @@ def add_knitu_assignment_page(doc, meta=COURSEWORK_META, page_break=True):
     sig_tbl = doc.add_table(rows=2, cols=3)
     sig_tbl.autofit = False
     _strip_table_borders(sig_tbl)
+    sig_tbl._tbl.tblPr.append(parse_xml(f'<w:tblLayout {nsdecls("w")} w:type="fixed"/>'))
     sw = [Cm(5.8), Cm(4.2), Cm(6.5)]
+    for c_i, w_cm in enumerate(sw):
+        sig_tbl.columns[c_i].width = w_cm
     s_rows = [
         ('Руководитель работы (проекта)', '__________________', f'({meta["supervisor_short"]})'),
         ('', '(подпись)', '(фамилия, инициалы)'),
@@ -672,7 +678,9 @@ def add_knitu_normcontrol_page(doc, meta=COURSEWORK_META, page_break=True):
         'Содержание замечаний и предложений',
     ]
     tbl.rows[0].height = Cm(1.4)
+    tbl._tbl.tblPr.append(parse_xml(f'<w:tblLayout {nsdecls("w")} w:type="fixed"/>'))
     for c_i, txt in enumerate(hdrs):
+        tbl.columns[c_i].width = widths[c_i]
         cell = tbl.rows[0].cells[c_i]
         cell.width = widths[c_i]
         cell.vertical_alignment = WD_ALIGN_VERTICAL.CENTER
@@ -690,20 +698,27 @@ def add_knitu_normcontrol_page(doc, meta=COURSEWORK_META, page_break=True):
             c_empty.width = widths[c_i]
             c_empty.paragraphs[0].paragraph_format.first_line_indent = Cm(0)
 
+    # Separating paragraph is mandatory in OOXML so Word doesn't merge tbl and sig_tbl
+    sp = doc.add_paragraph()
+    sp.paragraph_format.first_line_indent = Cm(0)
+    sp.paragraph_format.space_before = Pt(4)
+    sp.paragraph_format.space_after = Pt(4)
+
     sig_tbl = doc.add_table(rows=2, cols=4)
+    sig_tbl.alignment = WD_TABLE_ALIGNMENT.CENTER
     sig_tbl.autofit = False
     _strip_table_borders(sig_tbl)
-    sw = [Cm(3.6), Cm(3.7), Cm(4.6), Cm(4.6)]
-    norm_txt = meta['normcontrol_short'] or '_____________________'
+    sig_tbl._tbl.tblPr.append(parse_xml(f'<w:tblLayout {nsdecls("w")} w:type="fixed"/>'))
+    sw = [Cm(3.8), Cm(3.7), Cm(4.3), Cm(4.7)]
+    norm_txt = meta['normcontrol_short'] or '___________________'
     s_rows = [
-        ('Дата ___________', 'Нормоконтролер', '_____________________', norm_txt),
+        ('Дата __________', 'Нормоконтролер', '_________________', norm_txt),
         ('', '', '(подпись)', '(фамилия, инициалы)'),
     ]
-    sp = doc.add_paragraph()
-    sp.paragraph_format.space_before = Pt(0)
-    sp.paragraph_format.space_after = Pt(6)
     for r_i, vals in enumerate(s_rows):
         for c_i, val in enumerate(vals):
+            if r_i == 0:
+                sig_tbl.columns[c_i].width = sw[c_i]
             cell = sig_tbl.rows[r_i].cells[c_i]
             cell.width = sw[c_i]
             p = cell.paragraphs[0]
@@ -715,7 +730,7 @@ def add_knitu_normcontrol_page(doc, meta=COURSEWORK_META, page_break=True):
             r = p.add_run(val)
             if r_i == 0 and c_i == 3 and meta['normcontrol_short']:
                 r.underline = True
-            set_run_font(r, size_pt=9.5 if r_i == 1 else 12.5, bold=False)
+            set_run_font(r, size_pt=9.5 if r_i == 1 else 12, bold=False)
 
 
 def add_toc_page(doc, toc_entries):
