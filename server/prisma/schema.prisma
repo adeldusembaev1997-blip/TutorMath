@@ -159,8 +159,6 @@ model Payment {
   lessonsCount  Int            @default(1)
   status        PaymentStatus  @default(PAID)
   comment       String?
-  phoneSnapshot String?
-  bankSnapshot  String?
   paidAt        DateTime       @default(now())
 
   lessons Lesson[]

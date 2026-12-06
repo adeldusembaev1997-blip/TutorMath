@@ -84,7 +84,7 @@ export function TutorScheduleSettingsPanel({
             Настройка рабочего графика и приёма оплат
           </h2>
           <p className="text-xs text-[#6E6960]">
-            Эти окна увидят ученики при записи; телефон отобразится в их корзине к оплате
+            Эти окна увидят ученики при записи; реквизиты отобразятся в их корзине к оплате
           </p>
         </div>
       </div>
@@ -181,11 +181,13 @@ export function TutorScheduleSettingsPanel({
               />
             </div>
             <div>
-              <label className="mb-1 block text-xs font-medium text-[#5C5850]">Телефон для перевода (СБП)</label>
+              <label className="mb-1 block text-xs font-medium text-[#5C5850]">
+                Телефон (СБП) или номер карты
+              </label>
               <input
                 value={paymentPhone}
                 onChange={(e) => setPaymentPhone(e.target.value)}
-                placeholder="+7 999 123-45-67"
+                placeholder="+7 999 123-45-67 или 2200 7007 1234 5678"
                 className="w-full rounded-xl border border-[#D8D2C5] px-3 py-2 font-mono text-sm"
               />
             </div>

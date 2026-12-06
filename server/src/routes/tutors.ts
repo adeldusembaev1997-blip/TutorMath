@@ -117,7 +117,7 @@ tutorsRouter.patch('/me/settings', requireAuth, requireRole('TUTOR'), async (req
     maxDailyLessons: z.number().int().min(1).max(12).optional(),
     allowOffScheduleRequests: z.boolean().optional(),
     requestLeadHours: z.number().int().min(1).max(24).optional(),
-    paymentPhone: z.string().min(5).max(40).optional(),
+    paymentPhone: z.string().min(5).max(60).optional(),
     paymentBank: z.string().min(2).max(60).optional(),
     weeklySchedule: z
       .object({

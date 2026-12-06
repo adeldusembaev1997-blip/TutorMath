@@ -45,12 +45,12 @@ def write_ch2_ch3_and_tail(doc, track):
         ['Модель', 'Ключевые поля', 'Назначение и связи'],
         [
             ['User', 'id, email (unique), passwordHash, fullName, role', 'Базовая учётная запись (TUTOR / STUDENT) для JWT'],
-            ['TutorProfile', 'userId, subjects, hourlyRate, weeklyScheduleJson, blockedSlotsJson, allowOffScheduleRequests, requestLeadHours, paymentPhone, paymentBank', 'Настройки сетки окон, ограничений заявок и реквизитов СБП'],
+            ['TutorProfile', 'userId, subjects, hourlyRate, weeklyScheduleJson, blockedSlotsJson, allowOffScheduleRequests, requestLeadHours, paymentPhone, paymentBank', 'Настройки сетки окон, заявок и реквизитов (телефон СБП или карта)'],
             ['StudentProfile', r'userId, tutorId?, grade, goal, retentionThreshold', r'Профиль ученика, цель обучения и порог памяти $R_{\min}$'],
             ['Lesson', 'tutorId, studentId, topicTitle, startTime, durationMin, price, status, isOffSchedule, requestExpiresAt, billingStatus, paymentId?, score', 'Центральная сущность занятия, заявки и биллинга'],
             ['TopicMastery', 'studentId, subject, topicName, stabilityDays, lastReviewedAt, masteryScore', 'Параметры кривой Эббингауза (уникально по паре ученик-тема)'],
             ['Homework', 'lessonId?, studentId, title, submissionNote?, status, grade, dueDate', 'Выдача заданий, текстовый ответ ученика и проверка'],
-            ['Payment', 'tutorId, studentId, amount, lessonsCount, status, phoneSnapshot, bankSnapshot, paidAt', 'Пакетный чек СБП со снимком реквизитов в момент оплаты'],
+            ['Payment', 'tutorId, studentId, amount, lessonsCount, status, comment, paidAt', 'Пакетная заявка об оплате выбранных уроков по реквизитам репетитора'],
         ],
         col_widths_cm=[2.5, 7.7, 6.3],
         font_size=9.5
@@ -77,9 +77,9 @@ def write_ch2_ch3_and_tail(doc, track):
         r'и цена за 45, 60, 90 или 120 минут; при ручном создании урока преподаватель может скорректировать цену '
         r'вплоть до 0 ₽. После завершения урока (COMPLETED) с оценкой обновляется запись TopicMastery, а '
         r'оплачиваемое занятие переводится в UNPAID. Ученик отмечает произвольную пачку уроков в корзине '
-        r'соответствующего репетитора, переводит сумму по СБП и отправляет отметку: внутри ACID-транзакции '
-        r'Prisma создаётся Payment (REPORTED) со снимком телефона и банка, а при отклонении чека репетитором '
-        r'уроки возвращаются в корзину (таблица 2.2).'
+        r'соответствующего репетитора, переводит сумму по указанному телефону СБП или номеру карты и отправляет '
+        r'отметку о переводе: внутри транзакции Prisma создаётся запись Payment (REPORTED), а при отклонении '
+        r'репетитором уроки возвращаются в корзину (таблица 2.2).'
     )
 
     add_gost_table(
@@ -349,7 +349,7 @@ export function updateStabilityAfterReview(currentStability: number, scorePercen
   const created = await tx.payment.create({
     data: {
       tutorId: tutor.id, studentId, amount, lessonsCount: lessons.length,
-      status: 'REPORTED', phoneSnapshot: tutor.paymentPhone, bankSnapshot: tutor.paymentBank, paidAt: new Date(),
+      status: 'REPORTED', comment: parsed.data.comment?.trim() || null, paidAt: new Date(),
     },
   });
   await tx.lesson.updateMany({

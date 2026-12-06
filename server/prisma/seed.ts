@@ -249,8 +249,6 @@ async function main() {
         amount: dmitryPaid.reduce((s, l) => s + l.price, 0),
         lessonsCount: dmitryPaid.length,
         status: 'PAID',
-        phoneSnapshot: tutor1.paymentPhone,
-        bankSnapshot: tutor1.paymentBank,
         paidAt: new Date(now.getTime() - 10 * 24 * 60 * 60 * 1000),
       },
     });
@@ -278,8 +276,6 @@ async function main() {
         amount: alinaPaid.reduce((s, l) => s + l.price, 0),
         lessonsCount: alinaPaid.length,
         status: 'PAID',
-        phoneSnapshot: tutor1.paymentPhone,
-        bankSnapshot: tutor1.paymentBank,
         paidAt: new Date(now.getTime() - 8 * 24 * 60 * 60 * 1000),
       },
     });
@@ -297,8 +293,6 @@ async function main() {
         lessonsCount: alinaReported.length,
         status: 'REPORTED',
         comment: 'Перевела по СБП на Т-Банк за 2 занятия',
-        phoneSnapshot: tutor1.paymentPhone,
-        bankSnapshot: tutor1.paymentBank,
         paidAt: new Date(now.getTime() - 3 * 60 * 60 * 1000),
       },
     });
@@ -320,8 +314,6 @@ async function main() {
         amount: ivanPaid.reduce((s, l) => s + l.price, 0),
         lessonsCount: ivanPaid.length,
         status: 'PAID',
-        phoneSnapshot: tutor1.paymentPhone,
-        bankSnapshot: tutor1.paymentBank,
         paidAt: new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000),
       },
     });

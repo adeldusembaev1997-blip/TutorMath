@@ -210,7 +210,7 @@ export function StudentCabinetPage() {
               <ShoppingBag className="h-5 w-5 text-[#2554E8]" />
               <div>
                 <h2 className="font-display text-base font-semibold text-[#1A1917]">Корзина занятий к оплате</h2>
-                <p className="text-xs text-[#6E6960]">Выберите уроки, переведите по СБП и отметьте оплату пачкой</p>
+                <p className="text-xs text-[#6E6960]">Выберите уроки, переведите по реквизитам и подтвердите отправку</p>
               </div>
             </div>
             <div className="text-right font-mono text-xs">
@@ -240,7 +240,7 @@ export function StudentCabinetPage() {
                       <div>
                         <p className="text-sm font-bold text-[#1A1917]">{group.tutorName}</p>
                         <p className="text-xs text-[#5C5850]">
-                          Перевод по СБП ({group.paymentBank}):{' '}
+                          Реквизиты для перевода ({group.paymentBank}):{' '}
                           <span className="font-mono font-bold text-[#1A1917]">{group.paymentPhone}</span>
                         </p>
                       </div>
@@ -257,7 +257,7 @@ export function StudentCabinetPage() {
                         ) : (
                           <>
                             <Copy className="h-3.5 w-3.5" />
-                            Скопировать номер
+                            Скопировать реквизиты
                           </>
                         )}
                       </button>
@@ -341,7 +341,7 @@ export function StudentCabinetPage() {
                               <CreditCard className="h-3.5 w-3.5" />
                               {payingTutorId === group.tutorId
                                 ? 'Отправляем...'
-                                : `Отметить перевод ${formatCurrency(selectedTotal)}`}
+                                : `Перевод отправлен (${formatCurrency(selectedTotal)})`}
                             </button>
                           </div>
                         </div>

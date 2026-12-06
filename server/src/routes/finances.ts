@@ -69,8 +69,6 @@ financesRouter.post('/cart/pay', requireAuth, requireRole('STUDENT'), async (req
         lessonsCount: lessons.length,
         status: 'REPORTED',
         comment: parsed.data.comment?.trim() || null,
-        phoneSnapshot: tutor.paymentPhone,
-        bankSnapshot: tutor.paymentBank,
         paidAt: new Date(),
       },
     });
