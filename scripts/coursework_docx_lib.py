@@ -426,7 +426,7 @@ COURSEWORK_META = {
     'direction': '02.03.03',
     'profile': 'информационные системы и базы данных',
     'group': '831-72',
-    'work_type_title': 'КУРСОВАЯ РАБОТА',
+    'work_type_title': 'КУРСОВОЙ ПРОЕКТ',
     'discipline': 'Разработка пользовательского интерфейса',
     'theme': 'Разработка веб-приложения для управления деятельностью репетитора',
     'student_full_nom': 'Дусембаев Адель Каирбекович',
@@ -533,7 +533,7 @@ def add_title_page(doc, meta=COURSEWORK_META):
                 r.underline = True
             set_run_font(r, size_pt=10 if is_cap else 13, bold=False)
 
-    _add_p_segments(doc, [('Работа (проект) защищена с оценкой ________________________', False, False)], size_pt=13, line_spacing=1.2, before=16, after=6)
+    _add_p_segments(doc, [('Проект защищён с оценкой ________________________', False, False)], size_pt=13, line_spacing=1.2, before=16, after=6)
     _add_p_segments(doc, [('Руководитель __________________________________________', False, False)], size_pt=13, line_spacing=1.1, after=0)
     _add_p_segments(doc, [('(дата, подпись)', False, False)], align=WD_ALIGN_PARAGRAPH.CENTER, size_pt=10, line_spacing=1.05, after=22)
     _add_p_segments(
@@ -551,13 +551,13 @@ def add_knitu_assignment_page(doc, meta=COURSEWORK_META, page_break=True):
 
     _add_p_segments(
         doc,
-        [('На курсовую работу (проект) студенту кафедры: ', False, False),
+        [('На курсовой проект студенту кафедры: ', False, False),
          (f'{meta["department_short"]}, гр. {meta["group"]}, {meta["student_full_dat"]}', False, True)],
         size_pt=13, line_spacing=1.22, after=6,
     )
     _add_p_segments(
         doc,
-        [('Тема работы (проекта): ', False, False), (meta['theme'], False, True)],
+        [('Тема проекта: ', False, False), (meta['theme'], False, True)],
         size_pt=13, line_spacing=1.22, after=6,
     )
     _add_p_segments(
@@ -605,7 +605,7 @@ def add_knitu_assignment_page(doc, meta=COURSEWORK_META, page_break=True):
     for c_i, w_cm in enumerate(sw):
         sig_tbl.columns[c_i].width = w_cm
     s_rows = [
-        ('Руководитель работы (проекта)', '__________________', f'({meta["supervisor_short"]})'),
+        ('Руководитель проекта', '__________________', f'({meta["supervisor_short"]})'),
         ('', '(подпись)', '(фамилия, инициалы)'),
     ]
     for r_i, vals in enumerate(s_rows):
@@ -628,7 +628,7 @@ def add_knitu_normcontrol_page(doc, meta=COURSEWORK_META, page_break=True):
     add_major_heading(doc, 'ЛИСТ НОРМОКОНТРОЛЕРА', page_break=page_break)
 
     clauses = [
-        '1. Лист является обязательным приложением к пояснительной записке курсового проекта (работы).',
+        '1. Лист является обязательным приложением к пояснительной записке курсового проекта.',
         '2. Нормоконтролер имеет право возвращать документацию без рассмотрения в случаях:',
         '– нарушения установленной комплектности,',
         '– отсутствия обязательных подписей,',
@@ -643,7 +643,7 @@ def add_knitu_normcontrol_page(doc, meta=COURSEWORK_META, page_break=True):
     _add_p_segments(doc, [('ПЕРЕЧЕНЬ', True, False)], align=WD_ALIGN_PARAGRAPH.CENTER, size_pt=13, line_spacing=1.15, after=2)
     _add_p_segments(
         doc,
-        [('замечаний и предложений нормоконтролера по курсовому проекту (работы), студента', False, False)],
+        [('замечаний и предложений нормоконтролера по курсовому проекту, студента', False, False)],
         align=WD_ALIGN_PARAGRAPH.CENTER, size_pt=13, line_spacing=1.15, after=4,
     )
     _add_p_segments(
