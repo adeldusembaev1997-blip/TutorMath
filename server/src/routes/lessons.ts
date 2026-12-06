@@ -7,6 +7,7 @@ import { requireAuth, requireRole, type AuthedRequest } from '../middleware/auth
 
 export const lessonsRouter = Router();
 
+// Разрешённые переходы статусов урока (чтобы нельзя было, например, отменённый урок сделать проведённым)
 const ALLOWED_TRANSITIONS: Record<string, string[]> = {
   REQUESTED: ['SCHEDULED', 'REJECTED', 'CANCELLED'],
   SCHEDULED: ['COMPLETED', 'CANCELLED'],
@@ -196,6 +197,7 @@ lessonsRouter.patch('/:id', requireAuth, async (req: AuthedRequest, res) => {
     return;
   }
 
+  // Как только репетитор завершил урок (COMPLETED), он автоматически попадает в корзину ученика (UNPAID)
   const nextPrice = parsed.data.price !== undefined ? parsed.data.price : existing.price;
   let nextBillingStatus = existing.billingStatus;
   if (parsed.data.status === 'COMPLETED' && existing.status !== 'COMPLETED') {

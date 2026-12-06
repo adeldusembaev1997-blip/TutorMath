@@ -68,6 +68,7 @@ export function TutorSchedulePage() {
   const autoPrice = Math.round((hourlyRate * durationMin) / 60);
   const displayedPrice = customPrice ?? String(autoPrice);
 
+  // Главный обработчик смены статуса урока (одобрить, отклонить, отменить или провести — после проведения урок улетает в корзину к оплате)
   const handleStatusChange = async (id: string, status: 'SCHEDULED' | 'COMPLETED' | 'CANCELLED' | 'REJECTED') => {
     setFormMsg(null);
     setFormErr(null);

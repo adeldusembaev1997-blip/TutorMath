@@ -24,6 +24,7 @@ export function StudentDetailPage() {
   const { user, loading: authLoading } = useAuth();
 
   const [tab, setTab] = useState<'memory' | 'work' | 'lessons'>('memory');
+  // Порог R_min (по умолчанию 70%): ниже него тема считается «пора повторить»
   const [threshold, setThreshold] = useState<number>(0.7);
   const debouncedThreshold = useDebouncedValue(threshold, 160);
   const [selectedTopicId, setSelectedTopicId] = useState<string | undefined>(undefined);
@@ -49,6 +50,7 @@ export function StudentDetailPage() {
 
   const activeTopic = data.topics.find((t) => t.id === data.focusTopicId) ?? data.topics[0];
 
+  // Кнопка «Отметить повторение» — обновляет стабильность памяти S по теме на сервере
   const handleReviewTopic = async (topicId: string) => {
     setReviewingId(topicId);
     try {
@@ -104,6 +106,7 @@ export function StudentDetailPage() {
           </p>
         </div>
 
+        {/* Ползунок порога забывания R_min (красная пунктирная линия на графике Эббингауза) */}
         <div className="w-full max-w-xs rounded-2xl border border-[#E4DFD4] bg-[#FBF9F5] p-3.5 text-xs">
           <div className="mb-1.5 flex justify-between font-medium text-[#5C5850]">
             <span>Порог повторения R_min</span>

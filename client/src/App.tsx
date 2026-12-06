@@ -5,6 +5,7 @@ import { LoadingState } from './components/StateFeedback';
 import { AuthProvider } from './components/AuthProvider';
 import { HomePage } from './pages/HomePage';
 
+// Подгружаем страницы лениво (lazy), чтобы первый экран открывался быстро
 const TutorsCatalogPage = lazy(() =>
   import('./pages/TutorsCatalogPage').then((m) => ({ default: m.TutorsCatalogPage })),
 );
@@ -36,6 +37,7 @@ export function App() {
     <AuthProvider>
       <BrowserRouter>
         <Suspense fallback={<LoadingState label="Загружаем страницу..." />}>
+          {/* Карта маршрутов сайта: какой URL какую страницу показывает */}
           <Routes>
             <Route element={<Layout />}>
               <Route path="/" element={<HomePage />} />

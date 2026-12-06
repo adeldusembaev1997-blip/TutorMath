@@ -97,6 +97,7 @@ tutorsRouter.get('/me/settings', requireAuth, requireRole('TUTOR'), async (req: 
   res.json(buildTutorSettingsPayload(tutor));
 });
 
+// Сохраняем настройки репетитора: график, ставку, телефон СБП / карту, внеплановые заявки
 tutorsRouter.patch('/me/settings', requireAuth, requireRole('TUTOR'), async (req: AuthedRequest, res) => {
   const tutorId = req.user?.tutorProfileId;
   if (!tutorId) {
@@ -265,6 +266,7 @@ tutorsRouter.get('/:id/slots', async (req, res) => {
       req.query.wOverload !== undefined ? Number(req.query.wOverload) : storedWeights.overloadPenalty,
   };
 
+  // Прогоняем свободные часы через алгоритм скоринга (какие часы пометить «Оптимально»)
   const slots = dayInfo.isWorkingDay
     ? scoreDaySlots({
         bookedHours,
@@ -276,6 +278,7 @@ tutorsRouter.get('/:id/slots', async (req, res) => {
       })
     : [];
 
+  // Если репетитор разрешил внеплановые заявки — собираем остальные свободные часы (8:00–22:00)
   const openSet = new Set(dayInfo.openHours);
   const occupiedSet = new Set(bookedHours);
   const offScheduleHours: number[] = [];
@@ -303,6 +306,7 @@ tutorsRouter.get('/:id/slots', async (req, res) => {
   });
 });
 
+// Ученик отправляет заявку на выбранный слот (в графике или вне графика)
 tutorsRouter.post('/:id/book', requireAuth, requireRole('STUDENT'), async (req: AuthedRequest, res) => {
   if (!req.user?.studentProfileId) {
     res.status(403).json({ error: 'Подать заявку на урок можно только из аккаунта ученика' });

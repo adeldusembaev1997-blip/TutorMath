@@ -13,6 +13,7 @@ import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import { BackgroundGeoLayer, GeoLogoMark } from './GeoShapes';
 
+// Вкладки в верхней шапке меняются в зависимости от роли (гость / репетитор / ученик)
 const guestLinks = [
   { to: '/tutors', label: 'Репетиторы', icon: Compass },
   { to: '/', label: 'Главная', icon: LayoutGrid },
@@ -38,6 +39,7 @@ export function Layout() {
 
   const links = !user ? guestLinks : user.role === 'TUTOR' ? tutorLinks : studentLinks;
 
+  // Кнопка быстрого переключения «Ученик <-> Репетитор» в шапке для удобного показа
   const handleSwitchRole = async () => {
     if (!user) return;
     const nextRole = user.role === 'TUTOR' ? 'STUDENT' : 'TUTOR';

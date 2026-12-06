@@ -1,6 +1,7 @@
 import { prisma } from './prisma.js';
 import { updateStabilityAfterReview } from '../math/forgettingCurve.js';
 
+// Защита от IDOR: проверяем, что ученик привязан к этому репетитору (или ходил к нему на уроки)
 export function studentBelongsToTutorWhere(tutorId: string) {
   return {
     OR: [{ tutorId }, { lessons: { some: { tutorId } } }],
@@ -18,6 +19,7 @@ export async function tutorHasStudentAccess(tutorId: string, studentId: string):
   return Boolean(match);
 }
 
+// Обновляем память ученика по теме после урока или проверки ДЗ (формула Эббингауза)
 export async function upsertStudentTopicReview(params: {
   studentId: string;
   subject: string;

@@ -36,7 +36,7 @@ export function TutorProfilePage() {
 
   const slotData = slotsQuery.data;
 
-  // Validate duration extension against occupied hours and schedule window boundaries
+  // Проверка на фронтенде: не наложится ли урок (например 90/120 мин) на уже занятый следующий час
   let durationBlockedError: string | null = null;
   let durationTurnsOffSchedule = false;
   if (selectedHour !== null && slotData) {
@@ -60,6 +60,7 @@ export function TutorProfilePage() {
 
   const effectiveOffSchedule = selectedOffSchedule || durationTurnsOffSchedule;
 
+  // Отправка заявки на запись (POST /api/tutors/:id/book)
   const handleBook = async (e: FormEvent) => {
     e.preventDefault();
     if (selectedHour === null || !user || user.role !== 'STUDENT' || durationBlockedError) return;
@@ -170,6 +171,7 @@ export function TutorProfilePage() {
                 На выбранную дату открытых окон в графике нет (выходной или все слоты заблокированы).
               </div>
             ) : (
+              // Сетка слотов дня: зелёные с искрой — это слоты с лучшим скорингом («Оптимально»)
               <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 md:grid-cols-5">
                 {slotData.slots.map((slot) => {
                   const isSelected = selectedHour === slot.hour && !selectedOffSchedule;
@@ -226,6 +228,7 @@ export function TutorProfilePage() {
               </div>
             )}
 
+            {/* Кнопка и блок для внеплановой заявки вне основного графика репетитора */}
             {slotData.allowOffScheduleRequests && (
               <div className="border-t border-[#EFECE4] pt-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">

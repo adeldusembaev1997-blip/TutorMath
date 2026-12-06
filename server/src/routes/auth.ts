@@ -111,6 +111,7 @@ authRouter.post('/register', async (req, res) => {
   res.status(201).json(response);
 });
 
+// Вход по email и паролю (пароль проверяем через bcrypt)
 authRouter.post('/login', async (req, res) => {
   const parsed = loginSchema.safeParse(req.body);
   if (!parsed.success) {
@@ -134,6 +135,7 @@ authRouter.post('/login', async (req, res) => {
   res.json(response);
 });
 
+// Быстрый демо-вход в один клик (для показа: сразу логинит под готовым репетитором или учеником)
 authRouter.post('/demo', async (req, res) => {
   const roleSchema = z.object({ role: z.enum(['TUTOR', 'STUDENT']) });
   const parsed = roleSchema.safeParse(req.body);

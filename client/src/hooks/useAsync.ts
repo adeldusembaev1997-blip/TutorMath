@@ -30,6 +30,8 @@ function reducer<T>(state: State<T>, action: Action<T>): State<T> {
   }
 }
 
+// Универсальный хук для загрузки данных с бэкенда: сам хранит data, крутилку loading, error и кнопку обновить (refetch).
+// Использует useReducer, чтобы обновление было атомарным и графики не мигали при сдвиге ползунков.
 export function useAsync<T>(fetcher: () => Promise<T>, deps: unknown[] = []): AsyncState<T> {
   const [state, dispatch] = useReducer(reducer<T>, {
     data: null,

@@ -15,10 +15,12 @@ export interface AuthedRequest extends Request {
 
 const JWT_SECRET = process.env.JWT_SECRET || 'dev-secret-change-in-prod';
 
+// Выдаём пользователю JWT-пропуск на 7 дней после входа
 export function signToken(payload: AuthPayload): string {
   return jwt.sign(payload, JWT_SECRET, { expiresIn: '7d' });
 }
 
+// Middleware-охранник: проверяет, что в запросе есть валидный JWT-токен (иначе 401)
 export function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {
   const header = req.headers.authorization;
   if (!header || !header.startsWith('Bearer ')) {
@@ -29,6 +31,7 @@ export function requireAuth(req: AuthedRequest, res: Response, next: NextFunctio
   try {
     const token = header.slice(7);
     const decoded = jwt.verify(token, JWT_SECRET) as AuthPayload;
+    // Сохраняем данные из токена в req.user, чтобы маршруты знали кто пришёл
     req.user = decoded;
     next();
   } catch {
@@ -36,6 +39,7 @@ export function requireAuth(req: AuthedRequest, res: Response, next: NextFunctio
   }
 }
 
+// RBAC-проверка роли: не пускаем ученика в ручки репетитора и наоборот (иначе 403 Forbidden)
 export function requireRole(role: 'TUTOR' | 'STUDENT') {
   return (req: AuthedRequest, res: Response, next: NextFunction): void => {
     if (!req.user) {

@@ -35,7 +35,7 @@ export function StudentCabinetPage() {
   const [hwDraftId, setHwDraftId] = useState<string | null>(null);
   const [hwNote, setHwNote] = useState('');
 
-  // Payment cart selection state keyed by tutorId -> selected lesson IDs
+  // Состояние галочек (чекбоксов) в корзине: запоминаем выбранные lesson.id отдельно для каждого репетитора
   const [cartSelected, setCartSelected] = useState<Record<string, string[]>>({});
   const [cartComments, setCartComments] = useState<Record<string, string>>({});
   const [payingTutorId, setPayingTutorId] = useState<string | null>(null);
@@ -78,6 +78,7 @@ export function StudentCabinetPage() {
     }
   };
 
+  // Если ученик ещё ничего не трогал — по умолчанию отмечены все неоплаченные уроки
   const getSelectedIds = (tutorId: string, availableIds: string[]): string[] => {
     if (cartSelected[tutorId] === undefined) {
       return availableIds;
@@ -85,6 +86,7 @@ export function StudentCabinetPage() {
     return cartSelected[tutorId].filter((id) => availableIds.includes(id));
   };
 
+  // Включить или снять галочку у одного урока в корзине
   const toggleCartLesson = (tutorId: string, lessonId: string, availableIds: string[]) => {
     const current = getSelectedIds(tutorId, availableIds);
     const next = current.includes(lessonId)
@@ -93,6 +95,7 @@ export function StudentCabinetPage() {
     setCartSelected((prev) => ({ ...prev, [tutorId]: next }));
   };
 
+  // Кнопка «Выбрать все / Снять все»
   const handleSelectAllCart = (tutorId: string, availableIds: string[]) => {
     const current = getSelectedIds(tutorId, availableIds);
     setCartSelected((prev) => ({
@@ -101,6 +104,7 @@ export function StudentCabinetPage() {
     }));
   };
 
+  // Кнопка копирования телефона/карты в буфер обмена
   const handleCopyPhone = async (phone: string) => {
     try {
       await navigator.clipboard.writeText(phone);
@@ -111,6 +115,7 @@ export function StudentCabinetPage() {
     }
   };
 
+  // Отправка заявки «Перевод отправлен» на бэкенд (POST /api/finances/cart/pay)
   const handlePayBatch = async (tutorId: string, lessonIds: string[]) => {
     if (lessonIds.length === 0) return;
     setPayingTutorId(tutorId);
@@ -284,6 +289,7 @@ export function StudentCabinetPage() {
                           </button>
                         </div>
 
+                        {/* Список уроков с чекбоксами — тут можно выбрать какие именно уроки оплатить */}
                         <div className="max-h-52 space-y-1.5 overflow-y-auto pr-1">
                           {group.unpaidLessons.map((lesson) => {
                             const checked = selectedIds.includes(lesson.id);
@@ -297,6 +303,7 @@ export function StudentCabinetPage() {
                                 }`}
                               >
                                 <div className="flex items-center gap-2.5">
+                                  {/* Вот сам чекбокс (галочка) конкретного урока в корзине */}
                                   <input
                                     type="checkbox"
                                     checked={checked}
@@ -332,6 +339,7 @@ export function StudentCabinetPage() {
                               Выбрано: <strong>{selectedIds.length}</strong> зан. на{' '}
                               <strong className="font-mono text-[#1A1917]">{formatCurrency(selectedTotal)}</strong>
                             </span>
+                            {/* Главная зелёная кнопка оплаты выбранных уроков */}
                             <button
                               type="button"
                               disabled={selectedIds.length === 0 || payingTutorId === group.tutorId}

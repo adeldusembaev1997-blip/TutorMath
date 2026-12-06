@@ -180,6 +180,7 @@ export function TutorScheduleSettingsPanel({
                 className="w-full rounded-xl border border-[#D8D2C5] px-3 py-2 font-mono text-sm"
               />
             </div>
+            {/* Поле для номера телефона (СБП) или номера карты — эти данные потом увидит ученик в корзине */}
             <div>
               <label className="mb-1 block text-xs font-medium text-[#5C5850]">
                 Телефон (СБП) или номер карты
@@ -202,6 +203,7 @@ export function TutorScheduleSettingsPanel({
             </div>
           </div>
 
+          {/* Галочка: разрешить ли ученикам просить уроки вне рабочего графика */}
           <label className="flex cursor-pointer items-center gap-2.5 rounded-xl border border-[#E4DFD4] bg-[#FBF9F5] p-3 text-xs font-medium text-[#1A1917]">
             <input
               type="checkbox"

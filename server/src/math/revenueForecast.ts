@@ -26,7 +26,7 @@ export interface WhatIfParams {
 }
 
 /**
- * Ordinary Least Squares (OLS) linear regression on 0-indexed sequence.
+ * Линейная регрессия методом наименьших квадратов (МНК / OLS) — строит прямую линию тренда выручки.
  */
 export function calculateLinearRegression(values: number[]): RegressionResult {
   const n = values.length;
@@ -76,7 +76,8 @@ export function calculateLinearRegression(values: number[]): RegressionResult {
 }
 
 /**
- * Exponential Moving Average (EMA) series: E_t = alpha * y_t + (1 - alpha) * E_{t-1}.
+ * Экспоненциальное скользящее среднее (EMA): E_t = alpha * y_t + (1 - alpha) * E_{t-1}.
+ * Чем выше alpha, тем сильнее прогноз реагирует на самые свежие недели.
  */
 export function calculateEMA(values: number[], alpha = 0.4): number[] {
   if (values.length === 0) return [];
@@ -90,7 +91,8 @@ export function calculateEMA(values: number[], alpha = 0.4): number[] {
 }
 
 /**
- * Builds combined historical + projected revenue forecast using OLS + EMA + What-If parameters.
+ * Собирает единый массив для графика: история по неделям + прогноз на 4 недели вперёд
+ * с учётом ползунков симулятора «Что-если» (ставка и доп. уроки).
  */
 export function buildRevenueForecast(
   history: WeeklyRevenuePoint[],

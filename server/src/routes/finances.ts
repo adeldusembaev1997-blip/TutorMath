@@ -6,7 +6,7 @@ import { requireAuth, requireRole, type AuthedRequest } from '../middleware/auth
 
 export const financesRouter = Router();
 
-// Student batch payment from their cart for a specific tutor
+// 1) Ученик нажал «Перевод отправлен» в своей корзине по выбранным галочками урокам
 financesRouter.post('/cart/pay', requireAuth, requireRole('STUDENT'), async (req: AuthedRequest, res) => {
   const studentId = req.user?.studentProfileId;
   if (!studentId) {
@@ -26,6 +26,7 @@ financesRouter.post('/cart/pay', requireAuth, requireRole('STUDENT'), async (req
     return;
   }
 
+  // Убираем случайные дубли ID и проверяем, что все уроки реально принадлежат этому ученику и ещё не оплачены
   const uniqueLessonIds = Array.from(new Set(parsed.data.lessonIds));
 
   const [tutor, lessons] = await Promise.all([
@@ -54,12 +55,14 @@ financesRouter.post('/cart/pay', requireAuth, requireRole('STUDENT'), async (req
     return;
   }
 
+  // Сумму считаем строго на сервере по ценам из базы (чтобы с фронта нельзя было подменить 2000 на 1 рубль)
   const amount = lessons.reduce((sum, l) => sum + l.price, 0);
   if (amount <= 0) {
     res.status(400).json({ error: 'Выбранные уроки не требуют оплаты' });
     return;
   }
 
+  // Делаем всё в одной транзакции: создаём запись платежа REPORTED и привязываем к ней уроки
   const payment = await prisma.$transaction(async (tx) => {
     const created = await tx.payment.create({
       data: {
@@ -158,6 +161,7 @@ financesRouter.post('/manual-pay', requireAuth, requireRole('TUTOR'), async (req
   res.status(201).json(payment);
 });
 
+// 2) Репетитор подтвердил перевод («Пришли») — платёж и уроки становятся PAID и идут в выручку
 financesRouter.patch('/:id/confirm', requireAuth, requireRole('TUTOR'), async (req: AuthedRequest, res) => {
   const tutorId = req.user?.tutorProfileId;
   const payment = await prisma.payment.findUnique({ where: { id: String(req.params.id) } });
@@ -187,6 +191,7 @@ financesRouter.patch('/:id/confirm', requireAuth, requireRole('TUTOR'), async (r
   res.json(updated);
 });
 
+// 3) Репетитор нажал «Не пришли» — платёж отклоняем, а уроки возвращаем обратно в корзину ученика (UNPAID)
 financesRouter.patch('/:id/reject', requireAuth, requireRole('TUTOR'), async (req: AuthedRequest, res) => {
   const tutorId = req.user?.tutorProfileId;
   const schema = z.object({ comment: z.string().max(300).optional() });

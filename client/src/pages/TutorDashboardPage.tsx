@@ -24,6 +24,7 @@ import { formatCurrency, formatDateTime } from '../utils/format';
 export function TutorDashboardPage() {
   const { user, loading: authLoading } = useAuth();
 
+  // Параметры симулятора «Что-если» (debounce нужен, чтобы не дёргать сервер на каждый миллиметр ползунка)
   const [alpha, setAlpha] = useState(0.4);
   const [rateMultiplier, setRateMultiplier] = useState(1.0);
   const [extraLessons, setExtraLessons] = useState(0);
@@ -64,6 +65,7 @@ export function TutorDashboardPage() {
 
   const { kpis, forecast } = data;
 
+  // Кнопки «Одобрить» / «Отклонить» для входящей заявки от ученика
   const handleRequestDecision = async (lessonId: string, status: 'SCHEDULED' | 'REJECTED') => {
     setBusyId(lessonId);
     setDashMsg(null);
@@ -76,6 +78,7 @@ export function TutorDashboardPage() {
     }
   };
 
+  // Подтверждение СБП-перевода от ученика: «Пришли» (PAID) или «Не пришли» (возврат в корзину UNPAID)
   const handlePaymentAction = async (paymentId: string, approve: boolean) => {
     setBusyId(paymentId);
     setDashMsg(null);
@@ -475,6 +478,7 @@ export function TutorDashboardPage() {
             </ResponsiveContainer>
           </div>
 
+          {/* Панель симулятора «Что-если»: 3 ползунка для пересчёта графика дохода на лету */}
           <div className="flex flex-col justify-between rounded-2xl border border-[#1A1917] bg-[#FBF9F5] p-5 lg:col-span-4">
             <div className="space-y-4">
               <div className="flex items-center justify-between">

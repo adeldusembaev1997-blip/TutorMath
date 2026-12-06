@@ -16,7 +16,8 @@ export interface TopicRetentionResult extends TopicRetentionInput {
 }
 
 /**
- * Ebbinghaus forgetting curve: R(t) = exp(-t / S)
+ * Кривая забывания Эббингауза: R(t) = exp(-t / S)
+ * t — сколько дней прошло с повторения, S — прочность памяти по теме (в днях).
  */
 export function calculateRetention(daysElapsed: number, stabilityDays: number): number {
   const safeDays = Math.max(0, daysElapsed);
@@ -26,7 +27,8 @@ export function calculateRetention(daysElapsed: number, stabilityDays: number): 
 }
 
 /**
- * Updates memory stability (S_k) after a lesson or graded homework.
+ * Пересчитываем прочность памяти S после урока или оценки за ДЗ.
+ * Хорошая оценка (>=70%) растягивает память на больше дней, плохая — сжимает обратно.
  */
 export function updateStabilityAfterReview(currentStability: number, scorePercent: number): number {
   const safeS = Math.max(1.0, currentStability);

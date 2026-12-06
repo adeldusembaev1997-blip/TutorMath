@@ -20,13 +20,15 @@ export interface ScoredSlot {
   reasons: string[];
 }
 
+// Веса для оценки свободных часов (в сумме = 1.0)
 export const DEFAULT_SCORING_WEIGHTS: ScoringWeights = {
-  compactness: 0.4,
-  peak: 0.25,
-  gapPenalty: 0.25,
-  overloadPenalty: 0.1,
+  compactness: 0.4,     // +40% если слот примыкает к уже занятому уроку (меньше «окон»)
+  peak: 0.25,           // +25% за удобное время после школы (15:00–19:00)
+  gapPenalty: 0.25,     // -25% штраф если остаётся пустое окно 1–2 часа между уроками
+  overloadPenalty: 0.1, // -10% штраф за сильную загрузку в этот день
 };
 
+// Оценка «пикового» спроса по часу дня
 function getPeakPreference(hour: number): number {
   if (hour >= 15 && hour <= 19) return 1.0;
   if ((hour >= 12 && hour <= 14) || hour === 20) return 0.7;
@@ -34,8 +36,9 @@ function getPeakPreference(hour: number): number {
 }
 
 /**
- * Multi-criteria utility scoring for free lesson slots:
+ * Многокритериальный скоринг свободных слотов (взвешенная сумма):
  * S(t) = w1 * compactness + w2 * peak - w3 * gapPenalty - w4 * overloadPenalty
+ * Лучшие часы на фронтенде помечаются зелёным бейджем «Оптимально».
  */
 export function scoreDaySlots(params: {
   bookedHours: number[];
