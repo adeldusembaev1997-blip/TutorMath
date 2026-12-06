@@ -150,8 +150,11 @@ def build_front_sheets(out_path=FRONT_OUT_PATH):
     add_knitu_normcontrol_page(doc, page_break=True)
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    doc.save(str(out_path))
-    print(f'Saved printable sheets: {out_path}')
+    try:
+        doc.save(str(out_path))
+        print(f'Saved printable sheets: {out_path}')
+    except PermissionError:
+        print(f'Warning: {out_path.name} is locked (open in Word); skipping overwrite')
 
 
 if __name__ == '__main__':
