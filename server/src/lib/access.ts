@@ -19,35 +19,33 @@ export async function tutorHasStudentAccess(tutorId: string, studentId: string):
   return Boolean(match);
 }
 
-// Обновляем память ученика по теме после урока или проверки ДЗ (формула Эббингауза)
+// Обновляем память ученика по предмету после проведённого урока (формула Эббингауза)
 export async function upsertStudentTopicReview(params: {
   studentId: string;
   subject: string;
-  topicTitle: string;
+  topicTitle?: string;
   scorePercent: number;
 }): Promise<void> {
-  const normalizedTitle = params.topicTitle.trim();
-  if (!normalizedTitle) return;
+  const normalizedSubject = params.subject.trim();
+  if (!normalizedSubject) return;
 
-  const topics = await prisma.topicMastery.findMany({
-    where: { studentId: params.studentId },
+  const existing = await prisma.topicMastery.findFirst({
+    where: {
+      studentId: params.studentId,
+      OR: [{ topicName: normalizedSubject }, { subject: normalizedSubject }],
+    },
   });
 
-  const matched =
-    topics.find(
-      (t) =>
-        normalizedTitle.toLowerCase().includes(t.topicName.split(':')[0].toLowerCase()) ||
-        t.topicName.toLowerCase().includes(normalizedTitle.toLowerCase()),
-    ) ?? topics.find((t) => t.subject === params.subject && normalizedTitle.toLowerCase().includes(t.subject.toLowerCase()));
-
-  if (matched) {
-    const nextStability = updateStabilityAfterReview(matched.stabilityDays, params.scorePercent);
+  if (existing) {
+    const nextStability = updateStabilityAfterReview(existing.stabilityDays, params.scorePercent);
     await prisma.topicMastery.update({
-      where: { id: matched.id },
+      where: { id: existing.id },
       data: {
+        subject: normalizedSubject,
+        topicName: normalizedSubject,
         stabilityDays: nextStability,
         lastReviewedAt: new Date(),
-        masteryScore: Math.round((matched.masteryScore + params.scorePercent) / 2),
+        masteryScore: Math.round((existing.masteryScore + params.scorePercent) / 2),
       },
     });
     return;
@@ -56,8 +54,8 @@ export async function upsertStudentTopicReview(params: {
   await prisma.topicMastery.create({
     data: {
       studentId: params.studentId,
-      subject: params.subject,
-      topicName: normalizedTitle,
+      subject: normalizedSubject,
+      topicName: normalizedSubject,
       stabilityDays: params.scorePercent >= 85 ? 5.0 : params.scorePercent >= 65 ? 3.5 : 2.5,
       lastReviewedAt: new Date(),
       masteryScore: params.scorePercent,

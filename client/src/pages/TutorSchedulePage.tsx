@@ -329,7 +329,7 @@ export function TutorSchedulePage() {
           onSubmit={handleCreate}
           className="space-y-4 rounded-2xl border border-[#1A1917] bg-white p-5 shadow-[4px_4px_0px_#1A1917]"
         >
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
             <div>
               <label className="mb-1 block text-[11px] font-medium text-[#6E6960]">Ученик</label>
               <select
@@ -366,12 +366,12 @@ export function TutorSchedulePage() {
             </div>
             <div>
               <label className="mb-1 block text-[11px] font-medium text-[#6E6960]">Дата и час</label>
-              <div className="flex gap-1.5">
+              <div className="flex gap-2">
                 <input
                   type="date"
                   value={dateStr}
                   onChange={(e) => setDateStr(e.target.value)}
-                  className="w-full rounded-xl border border-[#D8D2C5] px-2.5 py-2 font-mono text-xs"
+                  className="min-w-0 flex-1 rounded-xl border border-[#D8D2C5] px-3 py-2 font-mono text-xs"
                 />
                 <input
                   type="number"
@@ -379,7 +379,8 @@ export function TutorSchedulePage() {
                   max={22}
                   value={hourVal}
                   onChange={(e) => setHourVal(Number(e.target.value))}
-                  className="w-16 rounded-xl border border-[#D8D2C5] px-2 py-2 text-center font-mono text-xs"
+                  aria-label="Час начала"
+                  className="w-20 shrink-0 rounded-xl border border-[#D8D2C5] px-2 py-2 text-center font-mono text-xs"
                 />
               </div>
             </div>
@@ -516,14 +517,15 @@ export function TutorSchedulePage() {
                       <td className="px-4 py-3 text-right">
                         {lesson.status === 'SCHEDULED' && (
                           completingId === lesson.id ? (
-                            <div className="inline-flex items-center gap-1.5">
+                            <div className="inline-flex items-center justify-end gap-1.5">
                               <input
                                 type="number"
                                 min={0}
                                 max={100}
                                 value={scoreVal}
                                 onChange={(e) => setScoreVal(Number(e.target.value))}
-                                className="w-12 rounded-lg border border-[#D8D2C5] px-1.5 py-1 text-center font-mono text-xs tabular-nums"
+                                title="Оценка усвоения (%)"
+                                className="w-14 rounded-lg border border-[#D8D2C5] px-1.5 py-1 text-center font-mono text-xs tabular-nums"
                               />
                               <button
                                 type="button"

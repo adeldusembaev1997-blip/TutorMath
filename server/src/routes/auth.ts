@@ -13,9 +13,12 @@ const registerSchema = z.object({
   password: z.string().min(6),
   fullName: z.string().min(2),
   role: z.enum(['TUTOR', 'STUDENT']),
+  bio: z.string().max(600).optional(),
+  experienceYears: z.number().int().min(0).max(60).optional(),
   subjects: z.array(z.string()).optional(),
   hourlyRate: z.number().int().positive().optional(),
-  paymentPhone: z.string().optional(),
+  paymentPhone: z.string().max(60).optional(),
+  paymentBank: z.string().max(60).optional(),
   tutorId: z.string().optional(),
   grade: z.string().optional(),
   goal: z.string().optional(),
@@ -61,7 +64,7 @@ authRouter.post('/register', async (req, res) => {
     return;
   }
 
-  const { email, password, fullName, role, subjects, hourlyRate, paymentPhone, tutorId, grade, goal } = parsed.data;
+  const { email, password, fullName, role, bio, experienceYears, subjects, hourlyRate, paymentPhone, paymentBank, tutorId, grade, goal } = parsed.data;
   const existing = await prisma.user.findUnique({ where: { email } });
   if (existing) {
     res.status(409).json({ error: 'Пользователь с таким email уже существует' });
@@ -83,10 +86,12 @@ authRouter.post('/register', async (req, res) => {
     await prisma.tutorProfile.create({
       data: {
         userId: created.id,
-        bio: 'Преподаватель-репетитор. Индивидуальные занятия и подготовка к экзаменам.',
+        bio: bio?.trim() || 'Преподаватель-репетитор. Индивидуальные занятия и подготовка к экзаменам.',
+        experienceYears: experienceYears ?? 0,
         subjects: serializeSubjects(subjects),
         hourlyRate: hourlyRate ?? 2000,
         paymentPhone: paymentPhone?.trim() || '+7 999 000-00-00',
+        paymentBank: paymentBank?.trim() || 'Т-Банк / СБП',
         weeklyScheduleJson: JSON.stringify(DEFAULT_WEEKLY_SCHEDULE),
         blockedSlotsJson: JSON.stringify([]),
       },

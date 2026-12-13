@@ -11,6 +11,12 @@ export function AuthPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [fullName, setFullName] = useState('');
+  const [subjectsText, setSubjectsText] = useState('');
+  const [experienceYears, setExperienceYears] = useState(0);
+  const [hourlyRate, setHourlyRate] = useState(2000);
+  const [bio, setBio] = useState('');
+  const [grade, setGrade] = useState('');
+  const [goal, setGoal] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -27,7 +33,27 @@ export function AuthPage() {
         const user = await login(email, password);
         redirectByRole(user.role);
       } else {
-        const user = await register({ email, password, fullName, role });
+        const subjects = subjectsText
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean);
+        const user = await register({
+          email,
+          password,
+          fullName,
+          role,
+          ...(role === 'TUTOR'
+            ? {
+                ...(subjects.length > 0 ? { subjects } : {}),
+                experienceYears: Math.max(0, Math.min(60, Number(experienceYears) || 0)),
+                ...(hourlyRate > 0 ? { hourlyRate } : {}),
+                ...(bio.trim() ? { bio: bio.trim() } : {}),
+              }
+            : {
+                ...(grade.trim() ? { grade: grade.trim() } : {}),
+                ...(goal.trim() ? { goal: goal.trim() } : {}),
+              }),
+        });
         redirectByRole(user.role);
       }
     } catch (err) {
@@ -103,6 +129,90 @@ export function AuthPage() {
                   placeholder="Иван Иванов"
                 />
               </div>
+              {role === 'TUTOR' && (
+                <>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-[#5C5850]">
+                      Предметы (через запятую)
+                    </label>
+                    <input
+                      value={subjectsText}
+                      onChange={(e) => setSubjectsText(e.target.value)}
+                      className="w-full rounded-xl border border-[#D8D2C5] px-3.5 py-2 text-sm outline-none focus:border-[#2554E8]"
+                      placeholder="Математика (ЕГЭ), Физика"
+                    />
+                  </div>
+                  <div className="grid grid-cols-2 gap-3">
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-[#5C5850]">
+                        Стаж (лет)
+                      </label>
+                      <input
+                        type="number"
+                        min={0}
+                        max={60}
+                        value={experienceYears}
+                        onChange={(e) => setExperienceYears(Number(e.target.value))}
+                        className="w-full rounded-xl border border-[#D8D2C5] px-3 py-2 font-mono text-sm outline-none focus:border-[#2554E8]"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-xs font-medium text-[#5C5850]">
+                        Ставка (₽ / ч)
+                      </label>
+                      <input
+                        type="number"
+                        min={100}
+                        max={50000}
+                        step={100}
+                        value={hourlyRate}
+                        onChange={(e) => setHourlyRate(Number(e.target.value))}
+                        className="w-full rounded-xl border border-[#D8D2C5] px-3 py-2 font-mono text-sm outline-none focus:border-[#2554E8]"
+                      />
+                    </div>
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-[#5C5850]">
+                      О себе (для каталога)
+                    </label>
+                    <textarea
+                      rows={2}
+                      maxLength={600}
+                      value={bio}
+                      onChange={(e) => setBio(e.target.value)}
+                      className="w-full rounded-xl border border-[#D8D2C5] px-3.5 py-2 text-sm outline-none focus:border-[#2554E8]"
+                      placeholder="Кратко об опыте и подготовке к экзаменам..."
+                    />
+                  </div>
+                </>
+              )}
+
+              {role === 'STUDENT' && (
+                <>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-[#5C5850]">
+                      Класс или курс
+                    </label>
+                    <input
+                      value={grade}
+                      onChange={(e) => setGrade(e.target.value)}
+                      className="w-full rounded-xl border border-[#D8D2C5] px-3.5 py-2 text-sm outline-none focus:border-[#2554E8]"
+                      placeholder="Например: 11 класс или 2 курс"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-xs font-medium text-[#5C5850]">
+                      Цель обучения
+                    </label>
+                    <input
+                      value={goal}
+                      onChange={(e) => setGoal(e.target.value)}
+                      className="w-full rounded-xl border border-[#D8D2C5] px-3.5 py-2 text-sm outline-none focus:border-[#2554E8]"
+                      placeholder="Например: ЕГЭ 85+ баллов или подтянуть школьную программу"
+                    />
+                  </div>
+                </>
+              )}
             </>
           )}
 

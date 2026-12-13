@@ -1,12 +1,10 @@
 import { Router } from 'express';
-import { z } from 'zod';
 import {
   studentBelongsToTutorWhere,
-  tutorHasStudentAccess,
-  upsertStudentTopicReview,
 } from '../lib/access.js';
 import { prisma } from '../lib/prisma.js';
 import { expireOverdueRequests, getMskWeekMonday } from '../lib/schedule.js';
+import { parseSubjects } from '../lib/subjects.js';
 import { buildForgettingCurveSeries, evaluateStudentTopics } from '../math/forgettingCurve.js';
 import { buildRevenueForecast } from '../math/revenueForecast.js';
 import { requireAuth, requireRole, type AuthedRequest } from '../middleware/auth.js';
@@ -28,7 +26,7 @@ analyticsRouter.get('/dashboard', requireAuth, requireRole('TUTOR'), async (req:
   const rateMultiplier = req.query.rateMultiplier ? Number(req.query.rateMultiplier) : 1;
   const extraWeeklyLessons = req.query.extraLessons ? Number(req.query.extraLessons) : 0;
 
-  const [lessons, students, pendingHomeworks, reportedPayments, paidPayments] = await Promise.all([
+  const [lessons, students, reportedPayments, paidPayments] = await Promise.all([
     prisma.lesson.findMany({
       where: { tutorId: tutor.id },
       include: { student: { include: { user: { select: { fullName: true } } } } },
@@ -37,14 +35,6 @@ analyticsRouter.get('/dashboard', requireAuth, requireRole('TUTOR'), async (req:
     prisma.studentProfile.findMany({
       where: studentBelongsToTutorWhere(tutor.id),
       include: { topicMastery: true, user: { select: { fullName: true } } },
-    }),
-    prisma.homework.findMany({
-      where: { student: studentBelongsToTutorWhere(tutor.id), status: 'SUBMITTED' },
-      include: {
-        student: { include: { user: { select: { fullName: true } } } },
-        lesson: { select: { topicTitle: true, subject: true } },
-      },
-      orderBy: { dueDate: 'asc' },
     }),
     prisma.payment.findMany({
       where: { tutorId: tutor.id, status: 'REPORTED' },
@@ -144,7 +134,6 @@ analyticsRouter.get('/dashboard', requireAuth, requireRole('TUTOR'), async (req:
       pendingRequestsCount: requested.length,
       hourlyRate: tutor.hourlyRate,
       alertsCount: alertTopics.length,
-      pendingHomeworksCount: pendingHomeworks.length,
     },
     pendingRequests: requested.map((l) => ({
       id: l.id,
@@ -180,17 +169,6 @@ analyticsRouter.get('/dashboard', requireAuth, requireRole('TUTOR'), async (req:
       durationMin: l.durationMin,
       price: l.price,
     })),
-    pendingHomeworks: pendingHomeworks.map((hw) => ({
-      id: hw.id,
-      studentId: hw.studentId,
-      studentName: hw.student.user.fullName,
-      title: hw.title,
-      description: hw.description,
-      submissionNote: hw.submissionNote,
-      dueDate: hw.dueDate,
-      subject: hw.lesson?.subject ?? 'Математика',
-      topicTitle: hw.lesson?.topicTitle ?? hw.title,
-    })),
     forecast,
     alertTopics: alertTopics.slice(0, 6),
   });
@@ -216,8 +194,15 @@ analyticsRouter.get('/student-cabinet', requireAuth, requireRole('STUDENT'), asy
         },
         orderBy: { startTime: 'asc' },
       },
-      homeworks: { orderBy: { dueDate: 'asc' } },
       topicMastery: true,
+      favoriteTutors: {
+        include: {
+          tutor: {
+            include: { user: { select: { fullName: true } } },
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+      },
       payments: {
         include: {
           tutor: { include: { user: { select: { fullName: true } } } },
@@ -361,10 +346,18 @@ analyticsRouter.get('/student-cabinet', requireAuth, requireRole('STUDENT'), asy
         score: l.score,
         billingStatus: l.billingStatus,
       })),
-    homeworks: student.homeworks,
     topics,
     focusTopicId: focusTopic?.id ?? null,
     forgettingCurve,
+    favoriteTutors: student.favoriteTutors.map((f) => ({
+      id: f.tutor.id,
+      fullName: f.tutor.user.fullName,
+      subjects: parseSubjects(f.tutor.subjects),
+      hourlyRate: f.tutor.hourlyRate,
+      experienceYears: f.tutor.experienceYears,
+      workStartHour: f.tutor.workStartHour,
+      workEndHour: f.tutor.workEndHour,
+    })),
     paymentCart: Array.from(cartByTutor.values()),
     paymentSummary: {
       totalPaid,
@@ -383,66 +376,4 @@ analyticsRouter.get('/student-cabinet', requireAuth, requireRole('STUDENT'), asy
       })),
     },
   });
-});
-
-analyticsRouter.patch('/homeworks/:id/submit', requireAuth, requireRole('STUDENT'), async (req: AuthedRequest, res) => {
-  const hw = await prisma.homework.findUnique({ where: { id: String(req.params.id) } });
-  if (!hw) {
-    res.status(404).json({ error: 'Домашнее задание не найдено' });
-    return;
-  }
-  if (!req.user?.studentProfileId || hw.studentId !== req.user.studentProfileId) {
-    res.status(403).json({ error: 'Нельзя сдать чужое домашнее задание' });
-    return;
-  }
-
-  const schema = z.object({ submissionNote: z.string().max(600).optional() });
-  const parsed = schema.safeParse(req.body ?? {});
-  const updated = await prisma.homework.update({
-    where: { id: hw.id },
-    data: {
-      status: 'SUBMITTED',
-      ...(parsed.success && parsed.data.submissionNote ? { submissionNote: parsed.data.submissionNote.trim() } : {}),
-    },
-  });
-  res.json(updated);
-});
-
-analyticsRouter.patch('/homeworks/:id/grade', requireAuth, requireRole('TUTOR'), async (req: AuthedRequest, res) => {
-  const schema = z.object({ grade: z.number().int().min(0).max(100) });
-  const parsed = schema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'Оценка должна быть от 0 до 100' });
-    return;
-  }
-
-  const hw = await prisma.homework.findUnique({
-    where: { id: String(req.params.id) },
-    include: { lesson: true },
-  });
-
-  if (!hw) {
-    res.status(404).json({ error: 'Домашнее задание не найдено' });
-    return;
-  }
-
-  const tutorId = req.user?.tutorProfileId;
-  if (!tutorId || !(await tutorHasStudentAccess(tutorId, hw.studentId))) {
-    res.status(403).json({ error: 'Нет прав на проверку ДЗ этого ученика' });
-    return;
-  }
-
-  const updated = await prisma.homework.update({
-    where: { id: hw.id },
-    data: { status: 'GRADED', grade: parsed.data.grade },
-  });
-
-  await upsertStudentTopicReview({
-    studentId: hw.studentId,
-    subject: hw.lesson?.subject ?? 'Математика',
-    topicTitle: hw.lesson?.topicTitle ?? hw.title,
-    scorePercent: parsed.data.grade,
-  });
-
-  res.json(updated);
 });

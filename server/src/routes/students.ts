@@ -123,6 +123,36 @@ studentsRouter.post('/', requireAuth, requireRole('TUTOR'), async (req: AuthedRe
   });
 });
 
+studentsRouter.patch('/me', requireAuth, requireRole('STUDENT'), async (req: AuthedRequest, res) => {
+  const studentId = req.user?.studentProfileId;
+  if (!studentId) {
+    res.status(403).json({ error: 'Профиль ученика не найден' });
+    return;
+  }
+  const schema = z.object({
+    grade: z.string().min(1).max(60).optional(),
+    goal: z.string().min(2).max(160).optional(),
+  });
+  const parsed = schema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Укажите корректный класс и цель обучения' });
+    return;
+  }
+  const existing = await prisma.studentProfile.findUnique({ where: { id: studentId } });
+  if (!existing) {
+    res.status(404).json({ error: 'Профиль ученика не найден' });
+    return;
+  }
+  const updated = await prisma.studentProfile.update({
+    where: { id: studentId },
+    data: {
+      grade: parsed.data.grade?.trim() || existing.grade,
+      goal: parsed.data.goal?.trim() || existing.goal,
+    },
+  });
+  res.json({ grade: updated.grade, goal: updated.goal });
+});
+
 studentsRouter.get('/:id', requireAuth, async (req: AuthedRequest, res) => {
   const studentId = String(req.params.id);
   const isSelf = req.user?.role === 'STUDENT' && req.user.studentProfileId === studentId;
@@ -148,7 +178,6 @@ studentsRouter.get('/:id', requireAuth, async (req: AuthedRequest, res) => {
         orderBy: { startTime: 'desc' },
         take: 25,
       },
-      homeworks: { orderBy: { dueDate: 'desc' }, take: 20 },
       topicMastery: true,
     },
   });
@@ -179,56 +208,10 @@ studentsRouter.get('/:id', requireAuth, async (req: AuthedRequest, res) => {
     goal: student.goal,
     retentionThreshold: threshold,
     lessons: student.lessons,
-    homeworks: student.homeworks,
     topics: evaluatedTopics,
     focusTopicId: focusTopic?.id ?? null,
     forgettingCurve,
   });
-});
-
-studentsRouter.post('/:id/homeworks', requireAuth, requireRole('TUTOR'), async (req: AuthedRequest, res) => {
-  const tutorId = req.user?.tutorProfileId;
-  const studentId = String(req.params.id);
-
-  if (!tutorId || !(await tutorHasStudentAccess(tutorId, studentId))) {
-    res.status(403).json({ error: 'Нет доступа к выдаче ДЗ этому ученику' });
-    return;
-  }
-
-  const schema = z.object({
-    title: z.string().min(2),
-    description: z.string().min(2),
-    dueDays: z.number().int().min(1).max(30).default(3),
-    lessonId: z.string().optional(),
-  });
-  const parsed = schema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: 'Укажите название и описание задания' });
-    return;
-  }
-
-  let lessonId: string | null = parsed.data.lessonId ?? null;
-  if (!lessonId) {
-    const latestLesson = await prisma.lesson.findFirst({
-      where: { studentId, tutorId },
-      orderBy: { startTime: 'desc' },
-    });
-    lessonId = latestLesson?.id ?? null;
-  }
-
-  const dueDate = new Date(Date.now() + parsed.data.dueDays * 24 * 60 * 60 * 1000);
-  const hw = await prisma.homework.create({
-    data: {
-      lessonId,
-      studentId,
-      title: parsed.data.title,
-      description: parsed.data.description,
-      status: 'ASSIGNED',
-      dueDate,
-    },
-  });
-
-  res.status(201).json(hw);
 });
 
 studentsRouter.post(

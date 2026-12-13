@@ -26,6 +26,9 @@ export function TutorScheduleSettingsPanel({
 }) {
   const [weeklySchedule, setWeeklySchedule] = useState<WeeklySchedule>(() => initialSettings.weeklySchedule);
   const [blockedSlots, setBlockedSlots] = useState<BlockedSlot[]>(() => initialSettings.blockedSlots);
+  const [bio, setBio] = useState(initialSettings.bio);
+  const [experienceYears, setExperienceYears] = useState(initialSettings.experienceYears);
+  const [subjectsText, setSubjectsText] = useState(() => initialSettings.subjects.join(', '));
   const [hourlyRate, setHourlyRate] = useState(initialSettings.hourlyRate);
   const [paymentPhone, setPaymentPhone] = useState(initialSettings.paymentPhone);
   const [paymentBank, setPaymentBank] = useState(initialSettings.paymentBank);
@@ -54,9 +57,24 @@ export function TutorScheduleSettingsPanel({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
+    const subjects = subjectsText
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    if (subjects.length === 0) {
+      onError('Укажите хотя бы один предмет (через запятую).');
+      return;
+    }
+    if (bio.trim().length < 5) {
+      onError('Описание «О себе» должно быть не короче 5 символов.');
+      return;
+    }
     setSaving(true);
     try {
       await api.tutors.updateSettings({
+        bio: bio.trim(),
+        experienceYears: Math.max(0, Math.min(60, Number(experienceYears) || 0)),
+        subjects,
         hourlyRate,
         paymentPhone,
         paymentBank,
@@ -86,6 +104,49 @@ export function TutorScheduleSettingsPanel({
           <p className="text-xs text-[#6E6960]">
             Эти окна увидят ученики при записи; реквизиты отобразятся в их корзине к оплате
           </p>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 border-b border-[#EFECE4] pb-4 sm:grid-cols-12">
+        <div className="sm:col-span-5">
+          <label className="mb-1 block text-xs font-medium text-[#5C5850]">
+            Предметы (через запятую)
+          </label>
+          <input
+            required
+            value={subjectsText}
+            onChange={(e) => setSubjectsText(e.target.value)}
+            placeholder="Математика (ЕГЭ), Информатика, Алгебра"
+            className="w-full rounded-xl border border-[#D8D2C5] px-3 py-2 text-sm outline-none focus:border-[#2554E8]"
+          />
+        </div>
+        <div className="sm:col-span-2">
+          <label className="mb-1 block text-xs font-medium text-[#5C5850]">
+            Стаж (лет)
+          </label>
+          <input
+            type="number"
+            min={0}
+            max={60}
+            value={experienceYears}
+            onChange={(e) => setExperienceYears(Number(e.target.value))}
+            className="w-full rounded-xl border border-[#D8D2C5] px-3 py-2 font-mono text-sm outline-none focus:border-[#2554E8]"
+          />
+        </div>
+        <div className="sm:col-span-5">
+          <label className="mb-1 block text-xs font-medium text-[#5C5850]">
+            О себе (отображается в каталоге)
+          </label>
+          <textarea
+            required
+            minLength={5}
+            maxLength={600}
+            rows={2}
+            value={bio}
+            onChange={(e) => setBio(e.target.value)}
+            placeholder="Кратко об опыте и формате занятий..."
+            className="w-full rounded-xl border border-[#D8D2C5] px-3 py-2 text-sm outline-none focus:border-[#2554E8]"
+          />
         </div>
       </div>
 

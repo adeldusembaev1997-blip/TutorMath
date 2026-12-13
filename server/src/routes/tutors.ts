@@ -30,6 +30,7 @@ function buildTutorSettingsPayload(tutor: TutorProfile) {
   return {
     id: tutor.id,
     bio: tutor.bio,
+    experienceYears: tutor.experienceYears,
     subjects: parseSubjects(tutor.subjects),
     hourlyRate: tutor.hourlyRate,
     maxDailyLessons: tutor.maxDailyLessons,
@@ -51,7 +52,7 @@ tutorsRouter.get('/', async (req, res) => {
 
   const tutors = await prisma.tutorProfile.findMany({
     include: { user: { select: { fullName: true } } },
-    orderBy: { rating: 'desc' },
+    orderBy: { experienceYears: 'desc' },
   });
 
   const filtered = tutors
@@ -77,7 +78,6 @@ tutorsRouter.get('/', async (req, res) => {
       experienceYears: t.experienceYears,
       subjects: t.parsedSubjects,
       hourlyRate: t.hourlyRate,
-      rating: t.rating,
       workStartHour: t.workStartHour,
       workEndHour: t.workEndHour,
       allowOffScheduleRequests: t.allowOffScheduleRequests,
@@ -113,6 +113,7 @@ tutorsRouter.patch('/me/settings', requireAuth, requireRole('TUTOR'), async (req
 
   const schema = z.object({
     bio: z.string().min(5).optional(),
+    experienceYears: z.number().int().min(0).max(60).optional(),
     subjects: z.array(z.string().min(1)).min(1).optional(),
     hourlyRate: z.number().int().min(0).max(50000).optional(),
     maxDailyLessons: z.number().int().min(1).max(12).optional(),
@@ -174,6 +175,7 @@ tutorsRouter.patch('/me/settings', requireAuth, requireRole('TUTOR'), async (req
     where: { id: tutorId },
     data: {
       bio: parsed.data.bio ?? existing.bio,
+      experienceYears: parsed.data.experienceYears ?? existing.experienceYears,
       subjects: parsed.data.subjects ? serializeSubjects(parsed.data.subjects) : existing.subjects,
       hourlyRate: parsed.data.hourlyRate ?? existing.hourlyRate,
       maxDailyLessons: parsed.data.maxDailyLessons ?? existing.maxDailyLessons,
@@ -191,6 +193,50 @@ tutorsRouter.patch('/me/settings', requireAuth, requireRole('TUTOR'), async (req
   });
 
   res.json(buildTutorSettingsPayload(updated));
+});
+
+tutorsRouter.get('/favorites/ids', requireAuth, requireRole('STUDENT'), async (req: AuthedRequest, res) => {
+  const studentId = req.user?.studentProfileId;
+  if (!studentId) {
+    res.json([]);
+    return;
+  }
+  const favs = await prisma.favoriteTutor.findMany({
+    where: { studentId },
+    select: { tutorId: true },
+  });
+  res.json(favs.map((f) => f.tutorId));
+});
+
+tutorsRouter.post('/:id/favorite', requireAuth, requireRole('STUDENT'), async (req: AuthedRequest, res) => {
+  const studentId = req.user?.studentProfileId;
+  const tutorId = String(req.params.id);
+  if (!studentId) {
+    res.status(403).json({ error: 'Профиль ученика не найден' });
+    return;
+  }
+  const tutor = await prisma.tutorProfile.findUnique({ where: { id: tutorId }, select: { id: true } });
+  if (!tutor) {
+    res.status(404).json({ error: 'Репетитор не найден' });
+    return;
+  }
+  await prisma.favoriteTutor.upsert({
+    where: { studentId_tutorId: { studentId, tutorId } },
+    create: { studentId, tutorId },
+    update: {},
+  });
+  res.status(201).json({ isFavorite: true });
+});
+
+tutorsRouter.delete('/:id/favorite', requireAuth, requireRole('STUDENT'), async (req: AuthedRequest, res) => {
+  const studentId = req.user?.studentProfileId;
+  const tutorId = String(req.params.id);
+  if (!studentId) {
+    res.status(403).json({ error: 'Профиль ученика не найден' });
+    return;
+  }
+  await prisma.favoriteTutor.deleteMany({ where: { studentId, tutorId } });
+  res.json({ isFavorite: false });
 });
 
 tutorsRouter.get('/:id', async (req, res) => {
@@ -211,7 +257,6 @@ tutorsRouter.get('/:id', async (req, res) => {
     ...buildTutorSettingsPayload(tutor),
     fullName: tutor.user.fullName,
     experienceYears: tutor.experienceYears,
-    rating: tutor.rating,
     workStartHour: tutor.workStartHour,
     workEndHour: tutor.workEndHour,
     scoringWeights: parseScoringWeights(tutor.scoringWeightsJson),

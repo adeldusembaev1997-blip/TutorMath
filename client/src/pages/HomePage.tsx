@@ -1,4 +1,4 @@
-import { ArrowRight, CalendarCheck2, CheckCircle2, Clock, Sparkles, Star, Users } from 'lucide-react';
+import { ArrowRight, CalendarCheck2, CheckCircle2, Clock, Sparkles, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAsync } from '../hooks/useAsync';
@@ -16,8 +16,8 @@ const benefits = [
   {
     icon: CheckCircle2,
     accent: 'text-[#12946B] bg-[#12946B]/10',
-    title: 'Порядок в домашних заданиях',
-    description: 'Задания, сроки сдачи и оценки с комментариями всегда под рукой в личном кабинете.',
+    title: 'Прозрачная оплата по СБП',
+    description: 'Корзина сгруппирована по каждому репетитору: выбирайте уроки, переводите по СБП и отслеживайте статус.',
   },
   {
     icon: Sparkles,
@@ -141,10 +141,10 @@ export function HomePage() {
 
           <div className="grid grid-cols-2 gap-3">
             <div className="rounded-xl border border-[#E4DFD4] bg-white p-3.5">
-              <p className="text-[11px] text-[#6E6960]">Домашняя работа</p>
-              <p className="mt-1 text-sm font-semibold text-[#1A1917]">Вариант №14</p>
+              <p className="text-[11px] text-[#6E6960]">Оплата по СБП</p>
+              <p className="mt-1 text-sm font-semibold text-[#1A1917]">Корзина уроков</p>
               <span className="mt-1.5 inline-block rounded-full bg-[#EBF9F4] px-2 py-0.5 font-mono text-[11px] font-semibold text-[#12946B]">
-                Оценка: 86%
+                Без комиссий
               </span>
             </div>
             <div className="rounded-xl border border-[#E4DFD4] bg-white p-3.5">
@@ -213,13 +213,9 @@ export function HomePage() {
                     <div>
                       <h3 className="font-display text-base font-bold text-[#1A1917]">{tutor.fullName}</h3>
                       <p className="mt-0.5 text-xs text-[#6E6960]">
-                        Опыт {tutor.experienceYears} лет · {tutor.workStartHour}:00–{tutor.workEndHour}:00
+                        {tutor.experienceYears > 0 ? `Стаж ${tutor.experienceYears} л.` : 'Начинающий преподаватель'} · {tutor.workStartHour}:00–{tutor.workEndHour}:00
                       </p>
                     </div>
-                    <span className="inline-flex items-center gap-1 rounded-full bg-[#F5B700]/20 px-2.5 py-1 font-mono text-xs font-bold text-[#1A1917]">
-                      <Star className="h-3.5 w-3.5 fill-[#F5B700] text-[#F5B700]" />
-                      {tutor.rating}
-                    </span>
                   </div>
                   <p className="mt-3 text-sm leading-relaxed text-[#5C5850]">{tutor.bio}</p>
                 </div>

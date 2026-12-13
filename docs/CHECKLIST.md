@@ -19,8 +19,7 @@
 | :--- | :--- | :--- |
 | Fullstack / REST API | Есть | [Сервер](../server/src/index.ts), маршруты в `server/src/routes` и [клиент API](../client/src/services/api.ts). |
 | База данных | Есть | SQLite и модели пользователей, уроков и заданий описаны в [schema.prisma](../server/prisma/schema.prisma). |
-| Docker и Compose | Есть | [docker-compose.yml](../docker-compose.yml), [Dockerfile клиента](../client/Dockerfile), [Dockerfile сервера](../server/Dockerfile). GitHub Actions проверяет сборку, демо-вход и сохранение данных после перезапуска контейнера. |
-| CI/CD с деплоем при push в main | Настроено (требует привязки GitHub) | [GitHub Actions](../.github/workflows/ci.yml) запускает lint, тесты, сборку, Docker E2E/RBAC-проверку, публикацию Docker-образов в GHCR (`publish-ghcr`) и автодеплой на Render/Vercel (`deploy-production`) по секретам. Инструкция подключения: [CICD.md](CICD.md). |
+| Docker и Compose | Есть | [docker-compose.yml](../docker-compose.yml), [Dockerfile клиента](../client/Dockerfile), [Dockerfile сервера](../server/Dockerfile), скрипты `START.bat` и `STOP.bat`. |
 
 ## Где найти объяснения для защиты
 

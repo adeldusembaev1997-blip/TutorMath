@@ -1,5 +1,5 @@
-import { AlertCircle, ArrowRight, CalendarCheck, CheckCircle2, Clock, Sparkles, Star } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { AlertCircle, ArrowRight, CalendarCheck, CheckCircle2, Clock, Heart, Sparkles } from 'lucide-react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { EmptyState, ErrorState, LoadingState } from '../components/StateFeedback';
 import { useAsync } from '../hooks/useAsync';
@@ -17,8 +17,8 @@ export function TutorProfilePage() {
   const [showOffSchedule, setShowOffSchedule] = useState(false);
   const [durationMin, setDurationMin] = useState(60);
   const [subject, setSubject] = useState('');
-  const [topicTitle, setTopicTitle] = useState('');
   const [studentComment, setStudentComment] = useState('');
+  const [isFavorite, setIsFavorite] = useState(false);
   const [bookingMsg, setBookingMsg] = useState<string | null>(null);
   const [expiresAtMsg, setExpiresAtMsg] = useState<string | null>(null);
   const [bookingErr, setBookingErr] = useState<string | null>(null);
@@ -26,6 +26,32 @@ export function TutorProfilePage() {
 
   const tutorQuery = useAsync(() => api.tutors.get(id), [id]);
   const slotsQuery = useAsync(() => api.tutors.slots(id, selectedDate), [id, selectedDate]);
+
+  useEffect(() => {
+    if (user?.role !== 'STUDENT' || !id) return;
+    let active = true;
+    api.tutors.favoriteIds().then((res) => {
+      if (active) setIsFavorite(Array.isArray(res) && res.includes(id));
+    }).catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user?.role, id]);
+
+  const toggleFavorite = async () => {
+    if (user?.role !== 'STUDENT' || !id) return;
+    const next = !isFavorite;
+    setIsFavorite(next);
+    try {
+      if (next) {
+        await api.tutors.addFavorite(id);
+      } else {
+        await api.tutors.removeFavorite(id);
+      }
+    } catch {
+      setIsFavorite(!next);
+    }
+  };
 
   const handleSelectHour = (hour: number, isOff: boolean) => {
     setSelectedHour(hour);
@@ -74,7 +100,6 @@ export function TutorProfilePage() {
         hour: selectedHour,
         durationMin,
         subject: subject || tutorQuery.data?.subjects[0] || 'Математика',
-        topicTitle: topicTitle.trim() || undefined,
         studentComment: studentComment.trim() || undefined,
       });
       setBookingMsg(
@@ -86,7 +111,6 @@ export function TutorProfilePage() {
         setExpiresAtMsg(formatDateTime(created.requestExpiresAt));
       }
       setSelectedHour(null);
-      setTopicTitle('');
       setStudentComment('');
       slotsQuery.refetch();
     } catch (err) {
@@ -107,12 +131,25 @@ export function TutorProfilePage() {
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 rounded-3xl bg-[#1A1917] p-6 text-white shadow-[5px_5px_0px_#2554E8] sm:flex-row sm:items-center sm:p-8">
         <div>
-          <div className="flex items-center gap-2.5">
+          <div className="flex flex-wrap items-center gap-2.5">
             <h1 className="font-display text-xl font-bold sm:text-2xl">{tutor.fullName}</h1>
-            <span className="inline-flex items-center gap-1 rounded-full bg-[#F5B700] px-2.5 py-0.5 font-mono text-xs font-bold text-[#1A1917]">
-              <Star className="h-3.5 w-3.5 fill-[#1A1917]" />
-              {tutor.rating}
+            <span className="inline-flex items-center rounded-full bg-white/15 px-3 py-0.5 text-xs font-semibold text-[#F5B700]">
+              {tutor.experienceYears > 0 ? `Стаж ${tutor.experienceYears} л.` : 'Начинающий преподаватель'}
             </span>
+            {user?.role === 'STUDENT' && (
+              <button
+                type="button"
+                onClick={toggleFavorite}
+                className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold transition ${
+                  isFavorite
+                    ? 'border-[#F05A3E]/60 bg-[#F05A3E]/20 text-[#FFB4A4]'
+                    : 'border-white/20 bg-white/10 text-white hover:bg-white/20'
+                }`}
+              >
+                <Heart className={`h-3.5 w-3.5 ${isFavorite ? 'fill-current' : ''}`} />
+                {isFavorite ? 'В избранном' : 'В избранное'}
+              </button>
+            )}
           </div>
           <p className="mt-2 max-w-2xl text-sm text-[#D8D2C5]">{tutor.bio}</p>
           <div className="mt-3 flex flex-wrap gap-1.5">
@@ -324,7 +361,7 @@ export function TutorProfilePage() {
               </div>
             ) : (
               <>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                   <div>
                     <label className="mb-1 block text-[11px] font-medium text-[#6E6960]">Предмет</label>
                     <select
@@ -351,15 +388,6 @@ export function TutorProfilePage() {
                       <option value={90}>90 минут</option>
                       <option value={120}>120 минут</option>
                     </select>
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-[11px] font-medium text-[#6E6960]">Тема / цель</label>
-                    <input
-                      value={topicTitle}
-                      onChange={(e) => setTopicTitle(e.target.value)}
-                      placeholder="Например: Логарифмы..."
-                      className="w-full rounded-xl border border-[#D8D2C5] bg-white px-3.5 py-2 text-sm outline-none focus:border-[#2554E8]"
-                    />
                   </div>
                 </div>
 

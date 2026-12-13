@@ -28,12 +28,6 @@ enum BillingStatus {
   PAID
 }
 
-enum HomeworkStatus {
-  ASSIGNED
-  SUBMITTED
-  GRADED
-}
-
 enum PaymentStatus {
   PENDING
   REPORTED
@@ -58,7 +52,7 @@ model TutorProfile {
   userId                   String   @unique
   user                     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   bio                      String
-  experienceYears          Int      @default(3)
+  experienceYears          Int      @default(0)
   subjects                 String
   hourlyRate               Int      @default(2000)
   workStartHour            Int      @default(10)
@@ -66,7 +60,6 @@ model TutorProfile {
   maxDailyLessons          Int      @default(6)
   emaAlpha                 Float    @default(0.4)
   scoringWeightsJson       String   @default("{\"compactness\":0.4,\"peak\":0.25,\"gapPenalty\":0.25,\"overloadPenalty\":0.1}")
-  rating                   Float    @default(4.9)
   weeklyScheduleJson       String   @default("")
   blockedSlotsJson         String   @default("")
   allowOffScheduleRequests Boolean  @default(true)
@@ -74,9 +67,10 @@ model TutorProfile {
   paymentPhone             String   @default("+7 999 123-45-67")
   paymentBank              String   @default("Т-Банк / СБП")
 
-  students StudentProfile[]
-  lessons  Lesson[]
-  payments Payment[]
+  students       StudentProfile[]
+  lessons        Lesson[]
+  payments       Payment[]
+  favoritedBy    FavoriteTutor[]
 }
 
 model StudentProfile {
@@ -89,10 +83,10 @@ model StudentProfile {
   goal               String
   retentionThreshold Float         @default(0.7)
 
-  lessons      Lesson[]
-  topicMastery TopicMastery[]
-  homeworks    Homework[]
-  payments     Payment[]
+  lessons        Lesson[]
+  topicMastery   TopicMastery[]
+  payments       Payment[]
+  favoriteTutors FavoriteTutor[]
 }
 
 model Lesson {
@@ -117,8 +111,6 @@ model Lesson {
   score            Int?
   notes            String?
   createdAt        DateTime      @default(now())
-
-  homeworks Homework[]
 }
 
 model TopicMastery {
@@ -134,19 +126,15 @@ model TopicMastery {
   @@unique([studentId, topicName])
 }
 
-model Homework {
-  id             String         @id @default(cuid())
-  lessonId       String?
-  lesson         Lesson?        @relation(fields: [lessonId], references: [id], onDelete: SetNull)
-  studentId      String
-  student        StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
-  title          String
-  description    String
-  submissionNote String?
-  status         HomeworkStatus @default(ASSIGNED)
-  grade          Int?
-  dueDate        DateTime
-  createdAt      DateTime       @default(now())
+model FavoriteTutor {
+  id        String         @id @default(cuid())
+  studentId String
+  student   StudentProfile @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  tutorId   String
+  tutor     TutorProfile   @relation(fields: [tutorId], references: [id], onDelete: Cascade)
+  createdAt DateTime       @default(now())
+
+  @@unique([studentId, tutorId])
 }
 
 model Payment {

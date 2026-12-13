@@ -33,7 +33,6 @@ export interface TutorSummary {
   experienceYears: number;
   subjects: string[];
   hourlyRate: number;
-  rating: number;
   workStartHour: number;
   workEndHour: number;
   allowOffScheduleRequests?: boolean;
@@ -43,6 +42,7 @@ export interface TutorSummary {
 export interface TutorSettings {
   id: string;
   bio: string;
+  experienceYears: number;
   subjects: string[];
   hourlyRate: number;
   maxDailyLessons: number;
@@ -97,7 +97,6 @@ export interface DashboardAnalytics {
     pendingRequestsCount: number;
     hourlyRate: number;
     alertsCount: number;
-    pendingHomeworksCount: number;
   };
   pendingRequests: {
     id: string;
@@ -144,17 +143,6 @@ export interface DashboardAnalytics {
     startTime: string;
     durationMin: number;
     price: number;
-  }[];
-  pendingHomeworks: {
-    id: string;
-    studentId: string;
-    studentName: string;
-    title: string;
-    description: string;
-    submissionNote?: string | null;
-    dueDate: string;
-    subject: string;
-    topicTitle: string;
   }[];
   forecast: {
     regression: { slope: number; intercept: number; rSquared: number };
@@ -228,15 +216,6 @@ export interface StudentDetail {
     score: number | null;
     notes?: string | null;
     price: number;
-  }[];
-  homeworks: {
-    id: string;
-    title: string;
-    description: string;
-    submissionNote?: string | null;
-    status: string;
-    grade: number | null;
-    dueDate: string;
   }[];
   topics: TopicEvaluation[];
   focusTopicId: string | null;
@@ -332,7 +311,7 @@ export interface StudentCabinetData {
     score: number | null;
     billingStatus: BillingStatus;
   }[];
-  homeworks: StudentDetail['homeworks'];
+  favoriteTutors?: TutorSummary[];
   topics: TopicEvaluation[];
   focusTopicId: string | null;
   forgettingCurve: ForgettingCurvePoint[];
@@ -400,8 +379,12 @@ export const api = {
       password: string;
       fullName: string;
       role: 'TUTOR' | 'STUDENT';
+      bio?: string;
+      experienceYears?: number;
       subjects?: string[];
       hourlyRate?: number;
+      paymentPhone?: string;
+      paymentBank?: string;
       tutorId?: string;
       grade?: string;
       goal?: string;
@@ -481,12 +464,26 @@ export const api = {
         method: 'POST',
         body: JSON.stringify(payload),
       }),
+    favoriteIds: () => request<string[]>('/tutors/favorites/ids'),
+    addFavorite: (id: string) =>
+      request<{ isFavorite: boolean }>(`/tutors/${id}/favorite`, {
+        method: 'POST',
+      }),
+    removeFavorite: (id: string) =>
+      request<{ isFavorite: boolean }>(`/tutors/${id}/favorite`, {
+        method: 'DELETE',
+      }),
   },
   students: {
     list: () => request<StudentSummary[]>('/students'),
     create: (payload: { fullName: string; email: string; grade: string; goal: string }) =>
       request<{ id: string; fullName: string; email: string; grade: string; goal: string }>('/students', {
         method: 'POST',
+        body: JSON.stringify(payload),
+      }),
+    updateMe: (payload: { grade?: string; goal?: string }) =>
+      request<{ id: string; fullName: string; grade: string; goal: string }>('/students/me', {
+        method: 'PATCH',
         body: JSON.stringify(payload),
       }),
     get: (id: string, threshold?: number, topicId?: string) => {
@@ -496,14 +493,6 @@ export const api = {
       const suffix = qs.toString() ? `?${qs.toString()}` : '';
       return request<StudentDetail>(`/students/${id}${suffix}`);
     },
-    createHomework: (
-      studentId: string,
-      payload: { title: string; description: string; dueDays?: number; lessonId?: string },
-    ) =>
-      request(`/students/${studentId}/homeworks`, {
-        method: 'POST',
-        body: JSON.stringify(payload),
-      }),
     reviewTopic: (studentId: string, topicId: string, scorePercent = 90) =>
       request(`/students/${studentId}/topics/${topicId}/review`, {
         method: 'POST',
@@ -537,6 +526,7 @@ export const api = {
         notes?: string;
         tutorResponse?: string;
         price?: number;
+        topicTitle?: string;
       },
     ) =>
       request(`/lessons/${id}`, {
@@ -578,15 +568,5 @@ export const api = {
       const suffix = topicId ? `?topicId=${encodeURIComponent(topicId)}` : '';
       return request<StudentCabinetData>(`/analytics/student-cabinet${suffix}`);
     },
-    submitHomework: (id: string, submissionNote?: string) =>
-      request(`/analytics/homeworks/${id}/submit`, {
-        method: 'PATCH',
-        body: JSON.stringify({ submissionNote }),
-      }),
-    gradeHomework: (id: string, grade: number) =>
-      request(`/analytics/homeworks/${id}/grade`, {
-        method: 'PATCH',
-        body: JSON.stringify({ grade }),
-      }),
   },
 };

@@ -28,6 +28,16 @@ export function getFutureDateMsk(daysOffset = 0): string {
   return new Date(shifted).toISOString().slice(0, 10);
 }
 
+export function pluralizeLessons(count: number): string {
+  const abs = Math.abs(count);
+  const mod100 = abs % 100;
+  if (mod100 >= 11 && mod100 <= 19) return `${count} занятий`;
+  const mod10 = abs % 10;
+  if (mod10 === 1) return `${count} занятие`;
+  if (mod10 >= 2 && mod10 <= 4) return `${count} занятия`;
+  return `${count} занятий`;
+}
+
 export const LESSON_STATUS_META: Record<string, { label: string; cls: string }> = {
   REQUESTED: { label: 'Заявка', cls: 'bg-[#FEF3C7] text-[#B45309]' },
   SCHEDULED: { label: 'Запланирован', cls: 'bg-[#F4F7FF] text-[#2554E8]' },

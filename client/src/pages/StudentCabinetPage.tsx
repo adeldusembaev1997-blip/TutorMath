@@ -1,14 +1,14 @@
 import {
   CalendarPlus,
   Check,
-  CheckCircle2,
   Copy,
   CreditCard,
-  Send,
+  Heart,
+  Pencil,
   ShoppingBag,
   X,
 } from 'lucide-react';
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   Area,
@@ -26,14 +26,16 @@ import { EmptyState, ErrorState, LoadingState } from '../components/StateFeedbac
 import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../hooks/useAuth';
 import { api } from '../services/api';
-import { formatCurrency, formatDateTime, formatShortDate } from '../utils/format';
+import { formatCurrency, formatDateTime, formatShortDate, pluralizeLessons } from '../utils/format';
 
 export function StudentCabinetPage() {
   const { user, loading: authLoading } = useAuth();
   const [selectedTopicId, setSelectedTopicId] = useState<string | undefined>(undefined);
-  const [submittingHwId, setSubmittingHwId] = useState<string | null>(null);
-  const [hwDraftId, setHwDraftId] = useState<string | null>(null);
-  const [hwNote, setHwNote] = useState('');
+
+  const [editingProfile, setEditingProfile] = useState(false);
+  const [profileGrade, setProfileGrade] = useState('');
+  const [profileGoal, setProfileGoal] = useState('');
+  const [profileSaving, setProfileSaving] = useState(false);
 
   // Состояние галочек (чекбоксов) в корзине: запоминаем выбранные lesson.id отдельно для каждого репетитора
   const [cartSelected, setCartSelected] = useState<Record<string, string[]>>({});
@@ -55,7 +57,7 @@ export function StudentCabinetPage() {
       <RoleMismatchCard
         expectedRole="STUDENT"
         title="Вы вошли как репетитор"
-        description="Переключитесь в демо-профиль ученика, чтобы посмотреть его расписание, корзину оплат и ДЗ."
+        description="Переключитесь в демо-профиль ученика, чтобы посмотреть его расписание, корзину оплат и темы."
         switchLabel="Переключиться на ученика"
         altTo="/tutor/dashboard"
         altLabel="К прогнозу репетитора"
@@ -66,15 +68,32 @@ export function StudentCabinetPage() {
   if (error) return <ErrorState message={error} onRetry={refetch} />;
   if (!data) return null;
 
-  const handleSubmitHomework = async (hwId: string) => {
-    setSubmittingHwId(hwId);
+  const handleSaveProfile = async (e: FormEvent) => {
+    e.preventDefault();
+    setProfileSaving(true);
+    setActionMsg(null);
+    setActionErr(null);
     try {
-      await api.analytics.submitHomework(hwId, hwNote.trim() || undefined);
-      setHwDraftId(null);
-      setHwNote('');
+      await api.students.updateMe({
+        grade: profileGrade.trim() || undefined,
+        goal: profileGoal.trim() || undefined,
+      });
+      setEditingProfile(false);
+      setActionMsg('Данные профиля обновлены');
       refetch();
+    } catch (err) {
+      setActionErr(err instanceof Error ? err.message : 'Не удалось сохранить профиль');
     } finally {
-      setSubmittingHwId(null);
+      setProfileSaving(false);
+    }
+  };
+
+  const handleRemoveFavorite = async (tutorId: string) => {
+    try {
+      await api.tutors.removeFavorite(tutorId);
+      refetch();
+    } catch (err) {
+      setActionErr(err instanceof Error ? err.message : 'Не удалось обновить избранное');
     }
   };
 
@@ -151,19 +170,35 @@ export function StudentCabinetPage() {
   };
 
   const nextLesson = data.upcomingLessons[0];
-  const activeHomeworks = data.homeworks.filter((h) => h.status === 'ASSIGNED');
-  const otherHomeworks = data.homeworks.filter((h) => h.status !== 'ASSIGNED');
   const activeTopic = data.topics.find((t) => t.id === data.focusTopicId) ?? data.topics[0];
   const bookHref = data.student.tutorId ? `/tutors/${data.student.tutorId}` : '/tutors';
+  const favoriteTutors = data.favoriteTutors ?? [];
 
   return (
     <div className="space-y-6">
       {/* Hero Banner */}
       <div className="flex flex-col justify-between gap-5 rounded-3xl bg-[#1A1917] p-6 text-white shadow-[5px_5px_0px_#12946B] sm:flex-row sm:items-center sm:p-7">
         <div>
-          <p className="text-xs font-semibold uppercase tracking-wider text-[#F5B700]">
-            {data.student.fullName} · {data.student.grade}
-          </p>
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs font-semibold uppercase tracking-wider text-[#F5B700]">
+              {data.student.fullName} · {data.student.grade}
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                setProfileGrade(data.student.grade);
+                setProfileGoal(data.student.goal);
+                setEditingProfile((v) => !v);
+              }}
+              className="inline-flex items-center gap-1 rounded-full border border-white/20 bg-white/10 px-2.5 py-0.5 text-[11px] font-medium text-[#D8D2C5] transition hover:border-white/40 hover:text-white"
+            >
+              <Pencil className="h-3 w-3" />
+              О себе
+            </button>
+          </div>
+          {data.student.goal && (
+            <p className="mt-1 text-xs text-[#A8A296]">Цель: {data.student.goal}</p>
+          )}
           <h1 className="mt-1 font-display text-lg font-bold sm:text-2xl">
             {nextLesson
               ? `Следующий урок: ${formatDateTime(nextLesson.startTime)}`
@@ -194,6 +229,48 @@ export function StudentCabinetPage() {
           </Link>
         </div>
       </div>
+
+      {editingProfile && (
+        <form
+          onSubmit={handleSaveProfile}
+          className="grid grid-cols-1 gap-3 rounded-2xl border border-[#1A1917] bg-white p-5 shadow-[4px_4px_0px_#1A1917] sm:grid-cols-12 sm:items-end"
+        >
+          <div className="sm:col-span-4">
+            <label className="mb-1 block text-xs font-medium text-[#5C5850]">Класс или курс</label>
+            <input
+              value={profileGrade}
+              onChange={(e) => setProfileGrade(e.target.value)}
+              placeholder="Например: 11 класс"
+              className="w-full rounded-xl border border-[#D8D2C5] px-3.5 py-2 text-sm outline-none focus:border-[#2554E8]"
+            />
+          </div>
+          <div className="sm:col-span-6">
+            <label className="mb-1 block text-xs font-medium text-[#5C5850]">Цель обучения</label>
+            <input
+              value={profileGoal}
+              onChange={(e) => setProfileGoal(e.target.value)}
+              placeholder="Например: ЕГЭ 85+ баллов по математике"
+              className="w-full rounded-xl border border-[#D8D2C5] px-3.5 py-2 text-sm outline-none focus:border-[#2554E8]"
+            />
+          </div>
+          <div className="flex gap-2 sm:col-span-2 sm:justify-end">
+            <button
+              type="submit"
+              disabled={profileSaving}
+              className="rounded-full bg-[#2554E8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D44C4] disabled:opacity-50"
+            >
+              {profileSaving ? '...' : 'Сохранить'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setEditingProfile(false)}
+              className="rounded-full border border-[#D8D2C5] px-3 py-2 text-xs text-[#6E6960]"
+            >
+              Отмена
+            </button>
+          </div>
+        </form>
+      )}
 
       {actionMsg && (
         <div className="rounded-2xl border border-[#12946B]/30 bg-[#EBF9F4] px-4 py-3 text-xs font-medium text-[#0E7252]">
@@ -270,7 +347,8 @@ export function StudentCabinetPage() {
 
                     {group.reportedAmount > 0 && (
                       <div className="rounded-xl bg-[#FEF9E7] px-3 py-2 text-xs font-medium text-[#8A5A00]">
-                        На проверке у репетитора: <strong>{formatCurrency(group.reportedAmount)}</strong> ({group.reportedLessonsCount} зан.)
+                        На проверке у репетитора: <strong>{formatCurrency(group.reportedAmount)}</strong> (
+                        {pluralizeLessons(group.reportedLessonsCount)})
                       </div>
                     )}
 
@@ -336,7 +414,7 @@ export function StudentCabinetPage() {
                           />
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <span className="text-xs text-[#5C5850]">
-                              Выбрано: <strong>{selectedIds.length}</strong> зан. на{' '}
+                              Выбрано: <strong>{pluralizeLessons(selectedIds.length)}</strong> на{' '}
                               <strong className="font-mono text-[#1A1917]">{formatCurrency(selectedTotal)}</strong>
                             </span>
                             {/* Главная зелёная кнопка оплаты выбранных уроков */}
@@ -370,7 +448,7 @@ export function StudentCabinetPage() {
                 {data.paymentSummary.recentPayments.slice(0, 4).map((p) => (
                   <div key={p.id} className="flex items-center justify-between text-xs">
                     <span className="text-[#5C5850]">
-                      {formatShortDate(p.paidAt)} · {p.tutorName} ({p.lessonsCount} зан.)
+                      {formatShortDate(p.paidAt)} · {p.tutorName} ({pluralizeLessons(p.lessonsCount)})
                     </span>
                     <div className="flex items-center gap-2">
                       <span className="font-mono font-semibold tabular-nums">{formatCurrency(p.amount)}</span>
@@ -516,96 +594,58 @@ export function StudentCabinetPage() {
         </section>
       </div>
 
-      {/* Домашние задания и Эббингауз */}
+      {/* Избранные репетиторы и Эббингауз */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="rounded-2xl border border-[#E4DFD4] bg-white p-6 shadow-[0_2px_10px_rgba(26,25,23,0.04)] lg:col-span-6">
           <div className="mb-4 flex items-center justify-between">
-            <h2 className="font-display text-base font-semibold text-[#1A1917]">Домашние задания</h2>
-            {activeHomeworks.length > 0 && (
-              <span className="rounded-full bg-[#2554E8]/10 px-2.5 py-0.5 text-xs font-semibold text-[#2554E8]">
-                К сдаче: {activeHomeworks.length}
-              </span>
-            )}
+            <h2 className="font-display text-base font-semibold text-[#1A1917]">Избранные репетиторы</h2>
+            <Link to="/tutors" className="text-xs font-semibold text-[#2554E8] hover:underline">
+              В каталог
+            </Link>
           </div>
 
-          {data.homeworks.length === 0 ? (
-            <EmptyState title="Домашних заданий нет" description="Новые задания появятся после занятия." />
+          {favoriteTutors.length === 0 ? (
+            <EmptyState
+              title="Пока нет избранных репетиторов"
+              description="Нажмите на сердечко в каталоге или профиле преподавателя, чтобы быстро возвращаться к нему."
+              action={
+                <Link
+                  to="/tutors"
+                  className="inline-flex items-center rounded-full bg-[#2554E8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D44C4]"
+                >
+                  Выбрать репетитора
+                </Link>
+              }
+            />
           ) : (
             <div className="space-y-3">
-              {[...activeHomeworks, ...otherHomeworks].map((hw) => (
+              {favoriteTutors.map((t) => (
                 <div
-                  key={hw.id}
-                  className={`space-y-2 rounded-2xl border p-4 ${
-                    hw.status === 'ASSIGNED'
-                      ? 'border-[#2554E8]/40 bg-[#F4F7FF]'
-                      : 'border-[#E4DFD4] bg-white'
-                  }`}
+                  key={t.id}
+                  className="flex flex-col justify-between gap-3 rounded-2xl border border-[#E4DFD4] bg-[#FBF9F5] p-4 sm:flex-row sm:items-center"
                 >
-                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
-                    <div>
-                      <p className="text-sm font-semibold text-[#1A1917]">{hw.title}</p>
-                      <p className="mt-0.5 text-xs text-[#5C5850]">{hw.description}</p>
-                      {hw.submissionNote && (
-                        <p className="mt-1 text-xs text-[#2554E8]">Ваш ответ: {hw.submissionNote}</p>
-                      )}
-                      <p className="mt-1 font-mono text-[11px] text-[#8D877B]">
-                        Срок: {formatShortDate(hw.dueDate)}
-                      </p>
-                    </div>
-
-                    {hw.status === 'ASSIGNED' ? (
-                      hwDraftId !== hw.id && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setHwDraftId(hw.id);
-                            setHwNote('');
-                          }}
-                          className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-[#2554E8] px-4 py-2 text-xs font-semibold text-white transition hover:bg-[#1D44C4]"
-                        >
-                          <Send className="h-3.5 w-3.5" />
-                          Сдать ДЗ
-                        </button>
-                      )
-                    ) : hw.status === 'SUBMITTED' ? (
-                      <span className="shrink-0 rounded-full bg-[#F5B700]/20 px-3 py-1 text-xs font-semibold text-[#1A1917]">
-                        На проверке
-                      </span>
-                    ) : (
-                      <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-[#EBF9F4] px-3 py-1 font-mono text-xs font-semibold text-[#12946B] tabular-nums">
-                        <CheckCircle2 className="h-3.5 w-3.5" />
-                        {hw.grade}%
-                      </span>
-                    )}
+                  <div>
+                    <p className="text-sm font-bold text-[#1A1917]">{t.fullName}</p>
+                    <p className="mt-0.5 text-xs text-[#6E6960]">
+                      {t.subjects.join(', ')} · {formatCurrency(t.hourlyRate)} / 60 мин
+                    </p>
                   </div>
-
-                  {hw.status === 'ASSIGNED' && hwDraftId === hw.id && (
-                    <div className="flex flex-col gap-2 pt-1 sm:flex-row">
-                      <input
-                        value={hwNote}
-                        onChange={(e) => setHwNote(e.target.value)}
-                        placeholder="Комментарий или ссылка на решение (необяз.)..."
-                        className="flex-1 rounded-xl border border-[#D8D2C5] bg-white px-3 py-1.5 text-xs outline-none focus:border-[#2554E8]"
-                      />
-                      <div className="flex gap-1.5">
-                        <button
-                          type="button"
-                          disabled={submittingHwId === hw.id}
-                          onClick={() => handleSubmitHomework(hw.id)}
-                          className="rounded-full bg-[#2554E8] px-4 py-1.5 text-xs font-semibold text-white hover:bg-[#1D44C4] disabled:opacity-50"
-                        >
-                          {submittingHwId === hw.id ? 'Отправка...' : 'Отправить'}
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setHwDraftId(null)}
-                          className="rounded-full border border-[#D8D2C5] bg-white px-3 py-1.5 text-xs text-[#6E6960]"
-                        >
-                          Отмена
-                        </button>
-                      </div>
-                    </div>
-                  )}
+                  <div className="flex shrink-0 items-center gap-2">
+                    <Link
+                      to={`/tutors/${t.id}`}
+                      className="rounded-full bg-[#2554E8] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#1D44C4]"
+                    >
+                      Записаться
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveFavorite(t.id)}
+                      title="Убрать из избранного"
+                      className="inline-flex h-8 w-8 items-center justify-center rounded-full border border-[#F05A3E]/40 bg-[#FFF5F2] text-[#D94326] transition hover:bg-[#FFE4DC]"
+                    >
+                      <Heart className="h-4 w-4 fill-current" />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>
@@ -613,17 +653,17 @@ export function StudentCabinetPage() {
         </div>
 
         <div className="rounded-2xl border border-[#E4DFD4] bg-white p-6 shadow-[0_2px_10px_rgba(26,25,23,0.04)] lg:col-span-6">
-          <div className="mb-3 flex items-center justify-between">
+          <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-base font-semibold text-[#1A1917]">
-                Что повторить (Эббингауз)
+                Память по предметам (Эббингауз)
               </h2>
-              <p className="mt-0.5 text-xs text-[#6E6960]">Выберите тему, чтобы увидеть кривую памяти</p>
+              <p className="mt-0.5 text-xs text-[#6E6960]">Выберите предмет, чтобы увидеть кривую памяти</p>
             </div>
             {isFetching && <span className="text-[11px] font-medium text-[#2554E8]">Обновление...</span>}
           </div>
 
-          <div className="mb-4 flex flex-wrap gap-2">
+          <div className="mb-3 flex max-h-36 flex-wrap gap-2 overflow-y-auto pr-1">
             {data.topics.map((t) => {
               const isSelected = activeTopic?.id === t.id;
               return (

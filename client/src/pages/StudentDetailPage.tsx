@@ -1,5 +1,5 @@
-import { ArrowLeft, Plus, RotateCcw } from 'lucide-react';
-import { useState, type FormEvent } from 'react';
+import { ArrowLeft, RotateCcw } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import {
   Area,
@@ -17,25 +17,19 @@ import { useAsync } from '../hooks/useAsync';
 import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { api } from '../services/api';
-import { BILLING_STATUS_META, formatCurrency, formatDateTime, formatShortDate, LESSON_STATUS_META } from '../utils/format';
+import { BILLING_STATUS_META, formatCurrency, formatDateTime, LESSON_STATUS_META } from '../utils/format';
 
 export function StudentDetailPage() {
   const { id = '' } = useParams();
   const { user, loading: authLoading } = useAuth();
 
-  const [tab, setTab] = useState<'memory' | 'work' | 'lessons'>('memory');
+  const [tab, setTab] = useState<'memory' | 'lessons'>('memory');
   // Порог R_min (по умолчанию 70%): ниже него тема считается «пора повторить»
   const [threshold, setThreshold] = useState<number>(0.7);
   const debouncedThreshold = useDebouncedValue(threshold, 160);
   const [selectedTopicId, setSelectedTopicId] = useState<string | undefined>(undefined);
 
   const [reviewingId, setReviewingId] = useState<string | null>(null);
-  const [hwTitle, setHwTitle] = useState('');
-  const [hwDesc, setHwDesc] = useState('');
-  const [hwDueDays, setHwDueDays] = useState(3);
-  const [hwBusy, setHwBusy] = useState(false);
-  const [gradingId, setGradingId] = useState<string | null>(null);
-  const [gradeVal, setGradeVal] = useState(90);
 
   const { data, loading, isFetching, error, refetch } = useAsync(
     async () => (user ? api.students.get(id, debouncedThreshold, selectedTopicId) : null),
@@ -50,7 +44,7 @@ export function StudentDetailPage() {
 
   const activeTopic = data.topics.find((t) => t.id === data.focusTopicId) ?? data.topics[0];
 
-  // Кнопка «Отметить повторение» — обновляет стабильность памяти S по теме на сервере
+  // Кнопка «Отметить повторение» — обновляет стабильность памяти S по предмету на сервере
   const handleReviewTopic = async (topicId: string) => {
     setReviewingId(topicId);
     try {
@@ -58,34 +52,6 @@ export function StudentDetailPage() {
       refetch();
     } finally {
       setReviewingId(null);
-    }
-  };
-
-  const handleCreateHomework = async (e: FormEvent) => {
-    e.preventDefault();
-    setHwBusy(true);
-    try {
-      await api.students.createHomework(id, {
-        title: hwTitle,
-        description: hwDesc,
-        dueDays: hwDueDays,
-      });
-      setHwTitle('');
-      setHwDesc('');
-      refetch();
-    } finally {
-      setHwBusy(false);
-    }
-  };
-
-  const handleGradeHomework = async (hwId: string) => {
-    setHwBusy(true);
-    try {
-      await api.analytics.gradeHomework(hwId, gradeVal);
-      setGradingId(null);
-      refetch();
-    } finally {
-      setHwBusy(false);
     }
   };
 
@@ -132,16 +98,7 @@ export function StudentDetailPage() {
             tab === 'memory' ? 'bg-[#1A1917] text-white' : 'text-[#5C5850] hover:text-[#1A1917]'
           }`}
         >
-          Память и темы ({data.topics.length})
-        </button>
-        <button
-          type="button"
-          onClick={() => setTab('work')}
-          className={`rounded-full px-4 py-1.5 text-xs font-semibold transition ${
-            tab === 'work' ? 'bg-[#1A1917] text-white' : 'text-[#5C5850] hover:text-[#1A1917]'
-          }`}
-        >
-          Домашние задания ({data.homeworks.length})
+          Память по предметам ({data.topics.length})
         </button>
         <button
           type="button"
@@ -197,12 +154,12 @@ export function StudentDetailPage() {
 
           <div className="rounded-2xl border border-[#E4DFD4] bg-white p-6 shadow-[0_2px_10px_rgba(26,25,23,0.04)] lg:col-span-6">
             <h2 className="mb-3 font-display text-sm font-semibold text-[#1A1917]">
-              Темы (кликните для просмотра)
+              Предметы (кликните для просмотра)
             </h2>
             {data.topics.length === 0 ? (
-              <EmptyState title="Темы ещё не добавлены" description="Темы появятся после первых проведённых занятий." />
+              <EmptyState title="Предметы ещё не добавлены" description="Предметы появятся после первых проведённых занятий." />
             ) : (
-              <div className="space-y-2.5">
+              <div className="max-h-[340px] space-y-2.5 overflow-y-auto pr-1">
                 {data.topics.map((topic) => {
                   const isSelected = activeTopic?.id === topic.id;
                   return (
@@ -217,11 +174,13 @@ export function StudentDetailPage() {
                             : 'border-[#E4DFD4] bg-white hover:border-[#1A1917]'
                       }`}
                     >
-                      <div>
-                        <div className="flex items-center gap-2">
-                          <p className="text-sm font-semibold text-[#1A1917]">{topic.topicName}</p>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <p className="min-w-0 truncate text-sm font-semibold text-[#1A1917]" title={topic.topicName}>
+                            {topic.topicName}
+                          </p>
                           <span
-                            className={`rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
+                            className={`shrink-0 rounded-full px-2.5 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
                               topic.needsReview
                                 ? 'bg-[#F05A3E]/15 text-[#D94326]'
                                 : 'bg-[#EBF9F4] text-[#12946B]'
@@ -249,119 +208,6 @@ export function StudentDetailPage() {
                     </div>
                   );
                 })}
-              </div>
-            )}
-          </div>
-        </div>
-      ) : tab === 'work' ? (
-        <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-          <form
-            onSubmit={handleCreateHomework}
-            className="space-y-3 rounded-2xl border border-[#1A1917] bg-white p-6 shadow-[4px_4px_0px_#1A1917] lg:col-span-5"
-          >
-            <h2 className="font-display text-base font-semibold text-[#1A1917]">Выдать домашнее задание</h2>
-            <input
-              required
-              value={hwTitle}
-              onChange={(e) => setHwTitle(e.target.value)}
-              placeholder="Название задания..."
-              className="w-full rounded-xl border border-[#D8D2C5] px-3.5 py-2 text-sm outline-none focus:border-[#2554E8]"
-            />
-            <textarea
-              required
-              rows={2}
-              value={hwDesc}
-              onChange={(e) => setHwDesc(e.target.value)}
-              placeholder="Условия и номера задач..."
-              className="w-full rounded-xl border border-[#D8D2C5] px-3.5 py-2 text-sm outline-none focus:border-[#2554E8]"
-            />
-            <div className="flex items-center justify-between gap-3">
-              <label className="flex items-center gap-2 text-xs text-[#6E6960]">
-                <span>Срок (дн.):</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={30}
-                  value={hwDueDays}
-                  onChange={(e) => setHwDueDays(Number(e.target.value))}
-                  className="w-16 rounded-xl border border-[#D8D2C5] px-2 py-1.5 text-center font-mono text-sm tabular-nums"
-                />
-              </label>
-              <button
-                type="submit"
-                disabled={hwBusy}
-                className="inline-flex items-center gap-1.5 rounded-full bg-[#2554E8] px-4 py-2 text-xs font-semibold text-white hover:bg-[#1D44C4] disabled:opacity-50"
-              >
-                <Plus className="h-3.5 w-3.5" />
-                Отправить
-              </button>
-            </div>
-          </form>
-
-          <div className="rounded-2xl border border-[#E4DFD4] bg-white p-6 shadow-[0_2px_10px_rgba(26,25,23,0.04)] lg:col-span-7">
-            <h2 className="mb-3 font-display text-base font-semibold text-[#1A1917]">Задания ученика</h2>
-            {data.homeworks.length === 0 ? (
-              <EmptyState title="Заданий нет" description="Выдайте первое задание слева." />
-            ) : (
-              <div className="space-y-2.5">
-                {data.homeworks.map((hw) => (
-                  <div
-                    key={hw.id}
-                    className="flex flex-col justify-between gap-2 rounded-2xl border border-[#E4DFD4] p-4 sm:flex-row sm:items-center"
-                  >
-                    <div>
-                      <p className="text-sm font-semibold text-[#1A1917]">{hw.title}</p>
-                      <p className="text-xs text-[#5C5850]">{hw.description}</p>
-                      {hw.submissionNote && (
-                        <p className="mt-0.5 text-xs text-[#2554E8]">Ответ ученика: {hw.submissionNote}</p>
-                      )}
-                      <p className="mt-0.5 font-mono text-[11px] text-[#8D877B]">
-                        Срок: {formatShortDate(hw.dueDate)}
-                      </p>
-                    </div>
-                    {hw.status === 'SUBMITTED' ? (
-                      gradingId === hw.id ? (
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <input
-                            type="number"
-                            min={0}
-                            max={100}
-                            value={gradeVal}
-                            onChange={(e) => setGradeVal(Number(e.target.value))}
-                            className="w-14 rounded-lg border border-[#D8D2C5] px-2 py-1 text-center font-mono text-xs tabular-nums"
-                          />
-                          <button
-                            type="button"
-                            disabled={hwBusy}
-                            onClick={() => handleGradeHomework(hw.id)}
-                            className="rounded-full bg-[#12946B] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#0E7A58]"
-                          >
-                            ОК
-                          </button>
-                        </div>
-                      ) : (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setGradingId(hw.id);
-                            setGradeVal(90);
-                          }}
-                          className="shrink-0 rounded-full bg-[#F5B700] px-3.5 py-1.5 text-xs font-semibold text-[#1A1917] hover:bg-[#E5AB00]"
-                        >
-                          Проверить
-                        </button>
-                      )
-                    ) : hw.status === 'GRADED' ? (
-                      <span className="shrink-0 rounded-full bg-[#EBF9F4] px-3 py-1 font-mono text-xs font-semibold text-[#12946B] tabular-nums">
-                        {hw.grade}%
-                      </span>
-                    ) : (
-                      <span className="shrink-0 rounded-full bg-[#FBF9F5] px-3 py-1 text-xs text-[#6E6960]">
-                        Выдано
-                      </span>
-                    )}
-                  </div>
-                ))}
               </div>
             )}
           </div>

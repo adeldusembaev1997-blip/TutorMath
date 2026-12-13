@@ -27,16 +27,15 @@ def write_ch2_ch3_and_tail(doc, track):
         '/api/* на внутренний порт 4000, что исключает CORS-ограничения; при облачном деплое на Vercel и Render '
         'клиент обращается к API через переменную окружения VITE_API_URL (рисунок 2.1).'
     )
-    add_figure(doc, 'fig2_1_architecture.png', 'Рисунок 2.1 — Клиент-серверная архитектура и контур CI/CD TutorMath CRM')
+    add_figure(doc, 'fig2_1_architecture.png', 'Рисунок 2.1 — Клиент-серверная архитектура TutorMath CRM')
 
     add_body_p(
         doc,
         'Реляционная схема в server/prisma/schema.prisma переведена с PostgreSQL на SQLite [5, 19]: массив '
         'предметов subjects, сетка рабочей недели weeklyScheduleJson и блокировки blockedSlotsJson хранятся '
         'в строковом JSON-формате с сериализацией в модулях subjects.ts и schedule.ts. Опциональный внешний '
-        'ключ StudentProfile.tutorId позволяет ученику заниматься сразу у нескольких репетиторов, а '
-        'необязательная связь Homework.lessonId (onDelete: SetNull) допускает выдачу самостоятельных заданий [5] '
-        '(таблица 2.1).'
+        'ключ StudentProfile.tutorId позволяет ученику заниматься сразу у нескольких репетиторов, а таблица '
+        'FavoriteTutor хранит избранных преподавателей ученика [5] (таблица 2.1).'
     )
 
     add_gost_table(
@@ -45,11 +44,11 @@ def write_ch2_ch3_and_tail(doc, track):
         ['Модель', 'Ключевые поля', 'Назначение и связи'],
         [
             ['User', 'id, email (unique), passwordHash, fullName, role', 'Базовая учётная запись (TUTOR / STUDENT) для JWT'],
-            ['TutorProfile', 'userId, subjects, hourlyRate, weeklyScheduleJson, blockedSlotsJson, allowOffScheduleRequests, requestLeadHours, paymentPhone, paymentBank', 'Настройки сетки окон, заявок и реквизитов (телефон СБП или карта)'],
-            ['StudentProfile', r'userId, tutorId?, grade, goal, retentionThreshold', r'Профиль ученика, цель обучения и порог памяти $R_{\min}$'],
+            ['TutorProfile', 'userId, subjects, experienceYears, hourlyRate, weeklyScheduleJson, blockedSlotsJson, allowOffScheduleRequests, requestLeadHours, paymentPhone, paymentBank', 'Настройки профиля, стажа, сетки окон, заявок и реквизитов СБП'],
+            ['StudentProfile', r'userId, tutorId?, grade, goal, retentionThreshold', r'Профиль ученика (класс, цель) и порог памяти $R_{\min}$'],
+            ['FavoriteTutor', 'studentId, tutorId, createdAt', 'Избранные репетиторы ученика (уникальная пара)'],
             ['Lesson', 'tutorId, studentId, topicTitle, startTime, durationMin, price, status, isOffSchedule, requestExpiresAt, billingStatus, paymentId?, score', 'Центральная сущность занятия, заявки и биллинга'],
-            ['TopicMastery', 'studentId, subject, topicName, stabilityDays, lastReviewedAt, masteryScore', 'Параметры кривой Эббингауза (уникально по паре ученик-тема)'],
-            ['Homework', 'lessonId?, studentId, title, submissionNote?, status, grade, dueDate', 'Выдача заданий, текстовый ответ ученика и проверка'],
+            ['TopicMastery', 'studentId, subject, topicName, stabilityDays, lastReviewedAt, masteryScore', 'Параметры кривой Эббингауза (уникально по ученику и предмету)'],
             ['Payment', 'tutorId, studentId, amount, lessonsCount, status, comment, paidAt', 'Пакетная заявка об оплате выбранных уроков по реквизитам репетитора'],
         ],
         col_widths_cm=[2.5, 7.7, 6.3],
@@ -120,7 +119,7 @@ def write_ch2_ch3_and_tail(doc, track):
             ['GET/PATCH /api/tutors/me/settings', 'TUTOR', 'Настройка рабочей недели, блокировок, ставки, СБП-номера'],
             ['POST /api/tutors/:id/book; /lessons', 'STUDENT / TUTOR', 'Заявка ученика; ручное назначение и переходы статусов урока'],
             ['POST /finances/cart/pay; /manual-pay', 'STUDENT / TUTOR', 'Транзакционная пакетная оплата пачки уроков и сверка СБП'],
-            ['GET /analytics/dashboard; /student-cabinet', 'TUTOR / STUDENT', 'Прогноз МНК+EMA, кривая Эббингауза, проверка ДЗ и корзина'],
+            ['GET /analytics/dashboard; /student-cabinet', 'TUTOR / STUDENT', 'Прогноз МНК+EMA, кривая Эббингауза, избранное и корзина СБП'],
         ],
         col_widths_cm=[5.6, 2.8, 8.1],
         font_size=9.5
@@ -138,8 +137,8 @@ def write_ch2_ch3_and_tail(doc, track):
         'ввод useEffect), а неиспользуемые шаблон-файлы удалены [18].'
     )
 
-    add_sub_heading(doc, '2.4. Контейнеризация (Docker) и конвейер CI/CD')
-    track('2.4. Контейнеризация (Docker) и конвейер CI/CD', 2)
+    add_sub_heading(doc, '2.4. Контейнеризация (Docker) и локальный запуск')
+    track('2.4. Контейнеризация (Docker) и локальный запуск', 2)
 
     add_body_p(
         doc,
@@ -147,9 +146,7 @@ def write_ch2_ch3_and_tail(doc, track):
         'Prisma Client), а docker-compose.yml монтирует том dbdata в /app/data для сохранения SQLite-базы '
         'tutor_crm.db [20]. Стартовый скрипт выполняет prisma db push --skip-generate и условный сидер '
         'seed.ts --if-empty. Для запуска в Windows добавлены обёртки START.bat, STOP.bat и START-LOCAL.bat '
-        '(делегирующие сценариям PowerShell). Конвейер .github/workflows/ci.yml автоматизирует проверки '
-        'backend-check, frontend-check, живой docker-e2e (проверка корзины СБП и RBAC 403), публикацию '
-        'образов в GHCR и шаблоны деплоя на Render (render.yaml) и Vercel.'
+        '(делегирующие сценариям PowerShell), а также шаблон деплоя render.yaml для облачного запуска.'
     )
 
     # ==================== ГЛАВА 3 ====================
@@ -186,15 +183,15 @@ def write_ch2_ch3_and_tail(doc, track):
 
     add_body_p(
         doc,
-        r'При апробации кривой забывания (рисунок 3.2) темы «Параметры» ($S = 2,8$ дн.) и «Логарифмические '
-        r'неравенства» ($S = 3,5$ дн.) опустились ниже порога $R_{\min} = 0,70$ и отобразились на дашборде. '
-        r'После сдачи ДЗ по теме «Параметры» на 90% стабильность по (1.6) возрастает до $S^{\prime} = 4,43$ дня, '
+        r'При апробации кривой забывания (рисунок 3.2) предметы с низкой стабильностью памяти ($S = 2,8$–$3,5$ дн.) '
+        r'опустились ниже порога $R_{\min} = 0,70$ и отобразились на дашборде. '
+        r'После проведённого урока или отметки «Повторили» на 90% стабильность по (1.6) возрастает до $S^{\prime} = 4,43$ дня, '
         r'удлиняя безопасный интервал повторения. Скоринг свободных часов рабочего дня 10:00–19:00 при занятых '
         r'14:00 и 16:00 (рисунок 3.3) присваивает по 98 баллов окнам 15:00 и 17:00, 91 балл часу 13:00 и штрафует '
         r'удалённые промежутки 11:00–12:00 (18 и 26) и 18:00–19:00 (по 33 балла).'
     )
 
-    add_figure(doc, 'fig3_2_ebbinghaus.png', 'Рисунок 3.2 — Кривые забывания Эббингауза и эффект закрепления после ДЗ')
+    add_figure(doc, 'fig3_2_ebbinghaus.png', 'Рисунок 3.2 — Кривые забывания Эббингауза и эффект закрепления после повторения')
     add_figure(doc, 'fig3_3_slot_scoring.png', 'Рисунок 3.3 — Скоринг свободных окон расписания при занятых часах 14:00 и 16:00')
 
     add_sub_heading(doc, '3.2. Оптимизация производительности и проверка безопасности')
@@ -250,11 +247,11 @@ def write_ch2_ch3_and_tail(doc, track):
     add_body_p(
         doc,
         r'Построена реляционная БД на SQLite и Prisma ORM из 7 сущностей, реализован сквозной процесс плановых '
-        r'и внеплановых заявок, проверки домашних заданий и транзакционной СБП-корзины, а также интегрированы '
+        r'и внеплановых заявок, избранных репетиторов и транзакционной СБП-корзины, а также интегрированы '
         r'три математические модели (МНК+EMA с трендом $k = +1\,133$ ₽/нед при $R^2 = 0,973$, кривая Эббингауза '
-        r'и скоринг окон). Аудит и тесты подтвердили изоляцию RBAC (403/404/409), уменьшение начального '
+        r'по предметам и скоринг окон). Аудит и тесты подтвердили изоляцию RBAC (403/404/409), уменьшение начального '
         r'JS-бандла на 63,3% (до 296,84 КБ), прохождение 8/8 тестов Vitest, нуль предупреждений oxlint и '
-        r'работоспособность стенда Docker Compose и конвейера CI/CD.'
+        r'работоспособность стенда Docker Compose.'
     )
 
     # ==================== СПИСОК ИСПОЛЬЗОВАННЫХ ИСТОЧНИКОВ ====================

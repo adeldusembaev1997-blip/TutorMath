@@ -138,6 +138,7 @@ lessonsRouter.patch('/:id', requireAuth, async (req: AuthedRequest, res) => {
   const schema = z.object({
     status: z.enum(['SCHEDULED', 'COMPLETED', 'CANCELLED', 'REJECTED']).optional(),
     score: z.number().int().min(0).max(100).optional(),
+    topicTitle: z.string().min(2).max(160).optional(),
     notes: z.string().optional(),
     tutorResponse: z.string().max(400).optional(),
     price: z.number().int().min(0).max(100000).optional(),
@@ -211,6 +212,7 @@ lessonsRouter.patch('/:id', requireAuth, async (req: AuthedRequest, res) => {
     data: {
       ...(parsed.data.status ? { status: parsed.data.status } : {}),
       ...(parsed.data.score !== undefined ? { score: parsed.data.score } : {}),
+      ...(parsed.data.topicTitle !== undefined ? { topicTitle: parsed.data.topicTitle.trim() } : {}),
       ...(parsed.data.notes !== undefined ? { notes: parsed.data.notes } : {}),
       ...(parsed.data.tutorResponse !== undefined ? { tutorResponse: parsed.data.tutorResponse } : {}),
       ...(parsed.data.price !== undefined ? { price: parsed.data.price } : {}),

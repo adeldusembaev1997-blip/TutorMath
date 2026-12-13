@@ -46,7 +46,6 @@ tutor-crm/
 │   ├── METRICS.md           # Замеры бандла и Lighthouse по 4 этапам
 │   ├── prototype.html       # 5 экранов для импорта в Figma
 │   └── SESSION_HANDOFF.md   # Этот файл
-├── .github/workflows/ci.yml # Lint, typecheck, Vitest, Vite build, Docker build, Vercel/Render deploy
 ├── docker-compose.yml       # server (SQLite volume) + client
 └── render.yaml              # Конфиг Render для бэкенда с SQLite
 ```
@@ -63,4 +62,3 @@ tutor-crm/
   - `client`: `npm run lint`, `npm run build` (`295.59 kB` / `93.43 kB` gzip), Lighthouse Performance `99` (`FCP 0.8 s`, `LCP 0.8 s`).
 - **Осталось сделать с внешней учёткой:**
   1. Импортировать [`docs/prototype.html`](./prototype.html) в Figma (плагин `html.to.design`) и вставить публичную ссылку в [`docs/TZ.md`](./TZ.md).
-  2. Подключить удалённый репозиторий GitHub (`git remote add origin ... && git push -u origin main`) для прогона CI/CD и деплоя на Vercel + Render.

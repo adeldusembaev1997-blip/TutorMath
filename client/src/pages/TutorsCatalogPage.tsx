@@ -1,15 +1,18 @@
-import { ArrowRight, Star } from 'lucide-react';
-import { useState } from 'react';
+import { ArrowRight, Heart } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { EmptyState, ErrorState, LoadingState } from '../components/StateFeedback';
 import { useAsync } from '../hooks/useAsync';
+import { useAuth } from '../hooks/useAuth';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { api } from '../services/api';
 import { formatCurrency } from '../utils/format';
 
 export function TutorsCatalogPage() {
+  const { user } = useAuth();
   const [query, setQuery] = useState('');
   const [subjectFilter, setSubjectFilter] = useState('');
+  const [favIds, setFavIds] = useState<string[]>([]);
 
   const debouncedQuery = useDebouncedValue(query, 180);
 
@@ -17,6 +20,34 @@ export function TutorsCatalogPage() {
     () => api.tutors.list({ q: debouncedQuery, subject: subjectFilter }),
     [debouncedQuery, subjectFilter],
   );
+
+  useEffect(() => {
+    if (user?.role !== 'STUDENT') return;
+    let active = true;
+    api.tutors.favoriteIds().then((res) => {
+      if (active) setFavIds(Array.isArray(res) ? res : []);
+    }).catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [user?.role]);
+
+  const visibleFavIds = user?.role === 'STUDENT' ? favIds : [];
+
+  const toggleFavorite = async (tutorId: string) => {
+    if (user?.role !== 'STUDENT') return;
+    const isFav = favIds.includes(tutorId);
+    setFavIds((prev) => (isFav ? prev.filter((id) => id !== tutorId) : [...prev, tutorId]));
+    try {
+      if (isFav) {
+        await api.tutors.removeFavorite(tutorId);
+      } else {
+        await api.tutors.addFavorite(tutorId);
+      }
+    } catch {
+      setFavIds((prev) => (isFav ? [...prev, tutorId] : prev.filter((id) => id !== tutorId)));
+    }
+  };
 
   return (
     <div className="space-y-6">
@@ -85,13 +116,23 @@ export function TutorsCatalogPage() {
                   <div>
                     <h2 className="font-display text-base font-bold text-[#1A1917]">{tutor.fullName}</h2>
                     <p className="mt-0.5 text-xs text-[#6E6960]">
-                      Опыт {tutor.experienceYears} лет · {tutor.workStartHour}:00–{tutor.workEndHour}:00
+                      {tutor.experienceYears > 0 ? `Стаж ${tutor.experienceYears} л.` : 'Начинающий преподаватель'} · {tutor.workStartHour}:00–{tutor.workEndHour}:00
                     </p>
                   </div>
-                  <span className="inline-flex items-center gap-1 rounded-full bg-[#F5B700]/20 px-2.5 py-1 font-mono text-xs font-bold text-[#1A1917] tabular-nums">
-                    <Star className="h-3.5 w-3.5 fill-[#F5B700] text-[#F5B700]" />
-                    {tutor.rating}
-                  </span>
+                  {user?.role === 'STUDENT' && (
+                    <button
+                      type="button"
+                      onClick={() => toggleFavorite(tutor.id)}
+                      title={visibleFavIds.includes(tutor.id) ? 'Убрать из избранного' : 'В избранное'}
+                      className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full border transition ${
+                        visibleFavIds.includes(tutor.id)
+                          ? 'border-[#F05A3E]/40 bg-[#FFF5F2] text-[#D94326]'
+                          : 'border-[#E4DFD4] bg-[#FBF9F5] text-[#8D877B] hover:border-[#D94326] hover:text-[#D94326]'
+                      }`}
+                    >
+                      <Heart className={`h-4 w-4 ${visibleFavIds.includes(tutor.id) ? 'fill-current' : ''}`} />
+                    </button>
+                  )}
                 </div>
                 <p className="mt-3 text-sm leading-relaxed text-[#5C5850]">{tutor.bio}</p>
                 <div className="mt-4 flex flex-wrap gap-1.5">
