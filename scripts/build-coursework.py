@@ -61,7 +61,7 @@ def estimate_pages_for_elements(doc, start_after_text='СОДЕРЖАНИЕ'):
 
             if has_pic:
                 images_count += 1
-                cur_page += 0.45
+                cur_page += 0.36
             elif full_text:
                 chars_total += len(full_text)
                 words_total += len(full_text.split())

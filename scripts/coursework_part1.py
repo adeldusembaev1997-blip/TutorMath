@@ -4,8 +4,6 @@ from coursework_docx_lib import (
     add_figure,
     add_formula,
     add_gost_table,
-    add_knitu_assignment_page,
-    add_knitu_normcontrol_page,
     add_major_heading,
     add_sub_heading,
 )
@@ -40,7 +38,7 @@ def write_intro_and_ch1(doc, track):
         'окон расписания и контроля забывания Эббингауза. Для достижения цели решаются задачи: анализ '
         'бизнес-процессов и восьми конкурентов; выбор стека (React, TypeScript, Node.js, Express, Prisma, '
         'SQLite, Docker) и формализация моделей; проектирование БД и сквозного цикла заявок и пакетных '
-        'СБП-оплат; реализация RBAC-защищённого REST API и SPA-клиента; настройка Docker/CI и проверка '
+        'СБП-оплат; реализация RBAC-защищённого REST API и SPA-клиента; настройка Docker и проверка '
         'производительности и безопасности.'
     )
     add_body_p(
@@ -51,13 +49,6 @@ def write_intro_and_ch1(doc, track):
         'статическую типизацию (TypeScript, oxlint), модульное (Vitest) и интеграционное тестирование. '
         'Практическая значимость состоит в автономной переносимости комплекса за счёт SQLite и Docker.'
     )
-
-    # ==================== ЗАДАНИЕ И ЛИСТ НОРМОКОНТРОЛЕРА (КНИТУ) ====================
-    add_knitu_assignment_page(doc, page_break=True)
-    track('ЗАДАНИЕ', 1, 'assignment')
-
-    add_knitu_normcontrol_page(doc, page_break=True)
-    track('ЛИСТ НОРМОКОНТРОЛЕРА', 1, 'normcontrol')
 
     # ==================== ГЛАВА 1 ====================
     add_major_heading(doc, 'ГЛАВА 1. АНАЛИЗ ПРЕДМЕТНОЙ ОБЛАСТИ, КОНКУРЕНТОВ И ТЕОРЕТИЧЕСКИХ ОСНОВ', page_break=True)

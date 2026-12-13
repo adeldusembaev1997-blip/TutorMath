@@ -286,11 +286,11 @@ def write_ch2_ch3_and_tail(doc, track):
         p.alignment = WD_ALIGN_PARAGRAPH.JUSTIFY
         p.paragraph_format.left_indent = Cm(0.8)
         p.paragraph_format.first_line_indent = Cm(-0.8)
-        p.paragraph_format.line_spacing = 1.15
+        p.paragraph_format.line_spacing = 1.05
         p.paragraph_format.space_before = Pt(0)
-        p.paragraph_format.space_after = Pt(2)
+        p.paragraph_format.space_after = Pt(1)
         r = p.add_run(s)
-        set_run_font(r, size_pt=12.5)
+        set_run_font(r, size_pt=11.5)
 
     # ==================== ПРИЛОЖЕНИЕ А (КОМПАКТНОЕ) ====================
     add_major_heading(doc, 'ПРИЛОЖЕНИЕ А. КЛЮЧЕВЫЕ ФРАГМЕНТЫ КОДА И СБОРКА КЛИЕНТА', page_break=True)
@@ -373,7 +373,7 @@ export function updateStabilityAfterReview(currentStability: number, scorePercen
     )
 
     # ==================== ПРИЛОЖЕНИЕ Б (КОМПАКТНОЕ) ====================
-    add_major_heading(doc, 'ПРИЛОЖЕНИЕ Б. ИНСТРУКЦИЯ ПО ЗАПУСКУ И ПРОВЕРКЕ КАЧЕСТВА', page_break=True)
+    add_major_heading(doc, 'ПРИЛОЖЕНИЕ Б. ИНСТРУКЦИЯ ПО ЗАПУСКУ И ПРОВЕРКЕ КАЧЕСТВА', page_break=False)
     track('ПРИЛОЖЕНИЕ Б. ИНСТРУКЦИЯ ПО ЗАПУСКУ И ПРОВЕРКЕ КАЧЕСТВА', 1, 'appB')
 
     add_body_p(

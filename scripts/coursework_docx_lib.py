@@ -293,7 +293,7 @@ def add_formula(doc, latex_expr, number_label):
     set_run_font(r1, size_pt=14)
 
 
-def add_figure(doc, filename, caption, width_cm=13.2):
+def add_figure(doc, filename, caption, width_cm=11.2):
     path = FIG_DIR / filename
     p_img = doc.add_paragraph()
     p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -588,8 +588,8 @@ def add_knitu_assignment_page(doc, meta=COURSEWORK_META, page_break=True):
         [('Консультанты по проекту (с указанием относящихся к ним разделов)', False, False)],
         size_pt=13, line_spacing=1.2, after=4,
     )
-    _add_p_segments(doc, [('____________________________________________________________________', False, False)], size_pt=13, line_spacing=1.18, after=4)
-    _add_p_segments(doc, [('____________________________________________________________________', False, False)], size_pt=13, line_spacing=1.18, after=18)
+    _add_p_segments(doc, [('____________________________________________________________________', False, False)], size_pt=12, line_spacing=1.08, after=2)
+    _add_p_segments(doc, [('____________________________________________________________________', False, False)], size_pt=12, line_spacing=1.08, after=8)
 
     _add_p_segments(
         doc,
